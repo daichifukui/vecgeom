@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!-- \file aConstant.gdml -->
+<!-- \brief geometry of one orb without material that uses a defined constant -->
+<!-- \authors Author:  Dmitry Savin -->
+<!-- \license Distributed under the Apache license 2.0 -->
+<!-- derived from oneOrb and checked with TGDMLParse -->
+<gdml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://service-spi.web.cern.ch/service-spi/app/releases/GDML/schema/gdml.xsd">
+
+  <define>
+    <constant name="radius" value="100"/>
+  </define>  
+  
+  <materials>
+    <material Z="13" name="Aluminium" state="solid">
+      <T unit="K" value="293.15"/>
+      <MEE unit="eV" value="166"/>
+      <D unit="g/cm3" value="2.69999857937074"/>
+      <atom unit="g/mole" value="26.9799858042305"/>
+    </material>
+  </materials>
+ 
+  <solids>
+    <orb name="world" r="radius" lunit="cm"/>
+  </solids>
+
+  <structure>
+    <volume name="World">
+      <materialref ref="Aluminium"/>
+      <solidref ref="world"/>
+    </volume>
+  </structure>
+
+  <setup name="default" version="1.0" >
+    <world ref="World" />
+  </setup>
+
+</gdml>

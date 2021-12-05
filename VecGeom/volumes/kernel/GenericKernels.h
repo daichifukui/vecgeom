@@ -23,7 +23,7 @@ struct GenericKernels {
 template <bool tolerant, typename T>
 VECGEOM_FORCE_INLINE
 VECCORE_ATT_HOST_DEVICE
-T MakePlusTolerant(T const &x, decltype(kHalfTolerance) halftol = kHalfTolerance)
+T MakePlusTolerant(T const &x, vecCore::Scalar<T> halftol = kHalfTolerance)
 {
   return (tolerant) ? x + halftol : x;
 }
@@ -31,30 +31,54 @@ T MakePlusTolerant(T const &x, decltype(kHalfTolerance) halftol = kHalfTolerance
 template <bool tolerant, typename T>
 VECGEOM_FORCE_INLINE
 VECCORE_ATT_HOST_DEVICE
-T MakeMinusTolerant(T const &x, decltype(kHalfTolerance) halftol = kHalfTolerance)
+T MakeMinusTolerant(T const &x, vecCore::Scalar<T> halftol = kHalfTolerance)
 {
-  return (tolerant) ? x - halftol : x;
+  return (tolerant) ? x - T(halftol) : x;
+}
+
+/// @brief Utilities to compute tolerance value for cross products. Length should be an overestimate
+/// of the point vector length
+/// P = point to check if on one side or the other of the AB segment. Cross product computed as:
+///   cross = AP x AB
+/// The distance from point P to segment AB is cross/|AB|, hence the tolerance of cross is kTolerance * |AB|
+/// One needs to pass length > |AB| to the method.
+template <bool tolerant, typename T>
+VECGEOM_FORCE_INLINE
+VECCORE_ATT_HOST_DEVICE
+T MakePlusTolerantCrossProduct(T const &x, T const &length, vecCore::Scalar<T> halftol = kHalfTolerance)
+{
+  return (tolerant) ? x + length * T(halftol) : x;
 }
 
 template <bool tolerant, typename T>
 VECGEOM_FORCE_INLINE
 VECCORE_ATT_HOST_DEVICE
-T MakePlusTolerantSquare(T const &x, T const &xsq, decltype(kTolerance) tol = kTolerance)
+T MakeMinusTolerantCrossProduct(T const &x,  T const &length, vecCore::Scalar<T> halftol = kHalfTolerance)
+{
+  return (tolerant) ? x - length * T(halftol) : x;
+}
+
+/// @brief Utility to compute (x + tol)^2 for proper account of tolerances when comparing squares.
+template <bool tolerant, typename T>
+VECGEOM_FORCE_INLINE
+VECCORE_ATT_HOST_DEVICE
+T MakePlusTolerantSquare(T const &x, vecCore::Scalar<T> tol = kTolerance)
 {
   // calculate (x + halftol) * (x + halftol) which should always >= 0;
   // in order to be fast, we neglect the + tol * tol term (since it should be negligible)
-  return (tolerant) ? xsq + tol * x : xsq;
+  return (tolerant) ? x * (x + T(2.0 * tol)) : x * x;
 }
 
+/// @brief Utility to compute (x - tol)^2 for proper account of tolerances when comparing squares.
 template <bool tolerant, typename T>
 VECGEOM_FORCE_INLINE
 VECCORE_ATT_HOST_DEVICE
-T MakeMinusTolerantSquare(T const &x, T const &xsq, decltype(kTolerance) tol = kTolerance)
+T MakeMinusTolerantSquare(T const &x, vecCore::Scalar<T> tol = kTolerance)
 {
   // calculate (x - halftol) * (x - halftol) which should always >= 0;
   // in order to be fast, we neglect the + tol * tol term (since it should be negligible)
   // but we make sure that there is never a negative sign (hence the Abs)
-  return (tolerant) ? Abs(xsq - tol * x) : xsq;
+  return (tolerant) ? Abs(x * (x - T(2.0 * tol))) : x * x;
 }
 
 template <bool treatSurfaceT, class Backend>

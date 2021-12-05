@@ -23,8 +23,10 @@ int main(int argc, char *argv[])
   tester.setDebug(debug);
   tester.setStat(stat);
   tester.SetMaxPoints(npoints);
-  tester.SetSolidTolerance(1.e-9);
   tester.SetTestBoundaryErrors(false);
+  #ifdef VECGEOM_FLOAT_PRECISION
+    tester.SetSolidTolerance(1.e-4);
+  #endif
   int errCode = tester.Run(placed);
 
   std::cout << "Final Error count for Shape *** " << placed->GetName() << "*** = " << errCode << "\n";

@@ -43,7 +43,6 @@
 #include <sstream>
 #include <vector>
 
-using vecgeom::kHalfTolerance;
 using vecgeom::kInfLength;
 using Vec_t = vecgeom::Vector3D<Precision>;
 
@@ -56,7 +55,7 @@ void ShapeTester<ImplT>::SetNumDisp(int num)
 
 // Helper function taken from ApproxEqual.h
 template <typename ImplT>
-bool ShapeTester<ImplT>::ApproxEqual(const double x, const double y)
+bool ShapeTester<ImplT>::ApproxEqual(const double &x, const double &y)
 {
   if (x == y) {
     return true;
@@ -66,6 +65,21 @@ bool ShapeTester<ImplT>::ApproxEqual(const double x, const double y)
   } else {
     double diff  = std::fabs(x - y);
     double abs_x = std::fabs(x), abs_y = std::fabs(y);
+    return diff / (abs_x + abs_y) < kApproxEqualTolerance;
+  }
+}
+
+template <typename ImplT>
+bool ShapeTester<ImplT>::ApproxEqual(const float &x, const float &y)
+{
+  if (x == y) {
+    return true;
+  } else if (x * y == 0.0) {
+    float diff = std::fabs(x - y);
+    return diff < kApproxEqualTolerance;
+  } else {
+    float diff  = std::fabs(x - y);
+    float abs_x = std::fabs(x), abs_y = std::fabs(y);
     return diff / (abs_x + abs_y) < kApproxEqualTolerance;
   }
 }
@@ -127,20 +141,20 @@ bool ShapeTester<ImplT>::ShapeConventionSurfacePoint()
 
     // Point on Surface and moving inside
     Vec_t normal(0., 0., 0.);
-    // bool valid =
-    fVolume->Normal(point, normal);
+    bool validNormal = fVolume->Normal(point, normal);
 
-    double Dist = fVolume->DistanceToIn(point, direction);
+    Precision Dist = fVolume->DistanceToIn(point, direction);
     // if (Dist >= kInfLength) Dist = kInfLength;
 
     int indx = 0;
 
     // Conventions Check for DistanceToIn
-
-    if (direction.Dot(normal) < 0.) // particle is entering into the shape
+    // A.G Note that for points on edges (often in single precision mode) the ray
+    // may not hit the solid even if `approaching` (i.e direction.Dot(normal) < 0)
+    if (direction.Dot(normal) < 0. && Dist < kInfLength) // particle is entering into the shape
     {
-      bool ok = fabs(Dist * direction.Dot(normal)) <= vecgeom::kTolerance;
-      if (!ok) {
+      bool ok = fabs(Dist * direction.Dot(normal)) <= fSolidTolerance;
+      if (validNormal && !ok) {
         fScore |= (1 << indx);
         surfPointConventionPassed &= false;
         ReportError(
@@ -153,7 +167,7 @@ bool ShapeTester<ImplT>::ShapeConventionSurfacePoint()
     // Consider all the shapes as "Not convex" even if it is !!.
     bool convexShape = false; // convexShape = IsConvex()
     // Point on Surface and moving outside
-    if (direction.Dot(normal) > 0.) // particle is exiting from the shape
+    if (direction.Dot(normal) > 0. && Dist == kInfLength) // particle is exiting from the shape
     {
       if (convexShape) {
         if (!ApproxEqual(Dist, kInfLength)) {
@@ -179,9 +193,9 @@ bool ShapeTester<ImplT>::ShapeConventionSurfacePoint()
     bool convex = false;
     Dist        = CallDistanceToOut(fVolume, point, direction, norm, convex);
     // if (Dist >= kInfLength) Dist = kInfLength;
-    if (direction.Dot(normal) > 0.) {
+    if (direction.Dot(normal) > 0. && Dist == kInfLength) {
       // particle is exiting from the shape
-      bool ok = (Dist * direction.Dot(normal)) <= vecgeom::kTolerance;
+      bool ok = (Dist * direction.Dot(normal)) <= fSolidTolerance;
       if (!ok) {
         fScore |= (1 << indx);
         surfPointConventionPassed &= false;
@@ -191,14 +205,17 @@ bool ShapeTester<ImplT>::ShapeConventionSurfacePoint()
     }
 
     indx = 3;
-    if (direction.Dot(normal) < 0.) // particle is entering from the shape
+    if (direction.Dot(normal) < 0.) // particle is entering the shape
     {
       if (!(Dist > 0.)) {
-        ReportError(&nError, point, direction, Dist,
-                    "DistanceToOut for Surface Point entering into the Shape should be > 0.");
+        // validNormal: ignore points on corners (edges are still ok)
+        if (validNormal) {
+          ReportError(&nError, point, direction, Dist,
+                      "DistanceToOut for Surface Point entering into the Shape should be > 0.");
 
-        fScore |= (1 << indx);
-        surfPointConventionPassed &= false;
+          fScore |= (1 << indx);
+          surfPointConventionPassed &= false;
+        }
       }
     }
 
@@ -207,7 +224,7 @@ bool ShapeTester<ImplT>::ShapeConventionSurfacePoint()
     Dist = fVolume->SafetyToIn(point);
     // if (Dist >= kInfLength) Dist = kInfLength;
     {
-      bool ok = Dist <= kHalfTolerance;
+      bool ok = Dist <= fSolidTolerance;
       if (!ok) {
         fScore |= (1 << indx);
         surfPointConventionPassed &= false;
@@ -221,7 +238,7 @@ bool ShapeTester<ImplT>::ShapeConventionSurfacePoint()
     Dist = fVolume->SafetyToOut(point);
     // if (Dist >= kInfLength) Dist = kInfLength;
     {
-      bool ok = Dist <= kHalfTolerance;
+      bool ok = Dist <= fSolidTolerance;
       if (!ok) {
         fScore |= (1 << indx);
         surfPointConventionPassed &= false;
@@ -240,7 +257,7 @@ bool ShapeTester<ImplT>::ShapeConventionInsidePoint()
 {
 
   int nError = 0;
-  double Dist;
+  Precision Dist;
 
   bool insidePointConventionPassed = true;
 
@@ -258,6 +275,8 @@ bool ShapeTester<ImplT>::ShapeConventionInsidePoint()
     {
       bool ok = Dist < 0.;
       if (!ok) {
+        fVolume->Inside(point);
+        Dist     = fVolume->DistanceToIn(point, direction);
         ReportError(&nError, point, direction, Dist,
                     "DistanceToIn for Inside Point should be Negative (-1.) (Wrong side)");
         fScore |= (1 << indx);
@@ -311,12 +330,13 @@ template <typename ImplT>
 bool ShapeTester<ImplT>::ShapeConventionOutsidePoint()
 {
   int nError = 0;
-  double Dist;
+  Precision Dist, DistBB;
 
   bool outsidePointConventionPassed = true;
 
   for (int i = 0; i < fMaxPointsOutside; i++) { // test SamplePointOnSurface()
     Vec_t point     = fPoints[fOffsetOutside + i];
+    Vec_t pointBB;
     Vec_t direction = fDirections[fOffsetOutside + i];
     if (fVolume->Inside(point) != vecgeom::EInside::kOutside) {
       ReportError(&nError, point, direction, 0.,
@@ -325,7 +345,9 @@ bool ShapeTester<ImplT>::ShapeConventionOutsidePoint()
 
     int indx = 10;
     // Convention Check for DistanceToIn
-    Dist = fVolume->DistanceToIn(point, direction);
+    DistBB = fVolume->GetUnplacedVolume()->ApproachSolid(point, 1 / direction);
+    pointBB = point + DistBB * direction;
+    Dist = fVolume->DistanceToIn(pointBB, direction) + DistBB;
     // if (Dist >= kInfLength) Dist = kInfLength;
     if (!(Dist > 0.)) {
       ReportError(&nError, point, direction, Dist, "DistanceToIn for Outside Point should be > 0.");

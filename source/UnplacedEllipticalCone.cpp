@@ -21,6 +21,7 @@ UnplacedEllipticalCone::UnplacedEllipticalCone(Precision a, Precision b, Precisi
 {
   SetParameters(a, b, h, zcut);
   fGlobalConvexity = true;
+  ComputeBBox();
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -184,6 +185,7 @@ std::ostream &UnplacedEllipticalCone::StreamInfo(std::ostream &os) const
   return os;
 }
 
+VECCORE_ATT_HOST_DEVICE
 void UnplacedEllipticalCone::Print() const
 {
   printf("EllipticalCone {%.2f, %.2f, %.2f, %.2f}", fEllipticalCone.fDx, fEllipticalCone.fDy, fEllipticalCone.fDz,

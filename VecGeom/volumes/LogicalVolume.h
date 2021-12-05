@@ -60,7 +60,7 @@ private:
   /// Pointer to concrete unplaced volume/shape
   VUnplacedVolume const *fUnplacedVolume;
 
-  int fId; ///< global id of logical volume object
+  unsigned int fId; ///< global id of logical volume object
 
   std::string *fLabel; ///< name of logical volume
 
@@ -110,7 +110,8 @@ public:
 
 #else
   VECCORE_ATT_DEVICE
-  LogicalVolume(VUnplacedVolume const *const unplaced_vol, int id, Vector<Daughter> *GetDaughter);
+  LogicalVolume(VUnplacedVolume const *const unplaced_vol,
+                unsigned int id, Vector<Daughter> *GetDaughter);
 #endif
 
   ~LogicalVolume();
@@ -152,6 +153,9 @@ public:
 
   /// Returns the total number of placeds volume contained in this logical volume AND below.
   size_t GetNTotal() const;
+
+  /// Returns value of static instance counter
+  static unsigned int GetIdCount() { return (unsigned int)gIdCount; }
 
   /// Returns the user extension pointer.
   VECGEOM_FORCE_INLINE
@@ -203,7 +207,9 @@ public:
   void SetNavigator(VNavigator const *n) { fNavigator = n; }
 
   /// Returns the id of this logical volume.
-  int id() const { return fId; }
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  unsigned int id() const { return fId; }
 
   /// Returns the name of this logical volume.
   const char *GetName() const { return fLabel->c_str(); }

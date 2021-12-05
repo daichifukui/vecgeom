@@ -6,7 +6,9 @@ macro(build_executables EXECUTABLES)
   foreach(EXECUTABLE ${EXECUTABLES})
     get_filename_component(TARGET_NAME ${EXECUTABLE} NAME_WE)
     add_executable(${TARGET_NAME} ${EXECUTABLE})
-    target_link_libraries(${TARGET_NAME} ${VECGEOM_LIBRARIES} ${USERKERNELLIB})
+    # Link to CMAKE_DL_LIBS needed for globalbenchmarks/NavigationKernelBenchmarker.cpp
+    # - No cost to link to others.
+    target_link_libraries(${TARGET_NAME} ${VECGEOM_LIBRARIES} ${USERKERNELLIB} ${CMAKE_DL_LIBS})
   endforeach()
 endmacro()
 
@@ -226,16 +228,19 @@ endif()
 build_executables("${TEST_EXECUTABLES_SHAPES}")
 # add unit tests
 add_test(NAME TestBox COMMAND TestBox)
-add_test(NAME TestTrap COMMAND TestTrap)
-add_test(NAME TestTube COMMAND TestTube)
 add_test(NAME TestCone COMMAND TestCons)
-add_test(NAME TestTrd COMMAND TestTrd)
+add_test(NAME TestGenTrap COMMAND TestGenTrap)
+add_test(NAME TestHype COMMAND TestHype)
 add_test(NAME TestOrb COMMAND TestOrb)
 add_test(NAME TestPolycone COMMAND TestPolycone)
 add_test(NAME TestPolyhedra COMMAND TestPolyhedra)
 add_test(NAME TestParallelepiped COMMAND TestParallelepiped)
-add_test(NAME TestHype COMMAND TestHype)
-add_test(NAME TestGenTrap COMMAND TestGenTrap)
+add_test(NAME TestParaboloid COMMAND TestParaboloid)
+add_test(NAME TestSphere COMMAND TestSphere)
+add_test(NAME TestTet COMMAND TestTet)
+add_test(NAME TestTrap COMMAND TestTrap)
+add_test(NAME TestTrd COMMAND TestTrd)
+add_test(NAME TestTube COMMAND TestTube)
 if(NOT VECGEOM_ENABLE_CUDA)
   add_test(NAME TestTessellated COMMAND TestTessellated)
 endif()
@@ -244,11 +249,17 @@ endif()
 # - CUDA tests
 if(VECGEOM_ENABLE_CUDA)
   set(TEST_EXECUTABLES_CUDA
+    cuda/BVHTest.cpp
     cuda/MapTest.cpp
-    cuda/MapTestClass.cpp)
+    cuda/MapTestClass.cpp
+    cuda/GeometryTest.cpp)
   build_executables("${TEST_EXECUTABLES_CUDA}")
-endif()
 
+  add_test(NAME MapTest COMMAND MapTest)
+  add_test(NAME BVHTest COMMAND BVHTest ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/trackML.gdml)
+  add_test(NAME GeometryTest COMMAND $<TARGET_FILE:GeometryTest> ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/trackML.gdml)
+  add_test(NAME cms2018-Test COMMAND $<TARGET_FILE:GeometryTest> ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/cms2018.gdml)
+endif()
 
 ################################################################################
 # - Shape Tester tests

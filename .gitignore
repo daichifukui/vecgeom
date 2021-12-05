@@ -1,4 +1,4 @@
-build/
+build*/
 install/
 io/
 obj/
@@ -22,3 +22,4 @@ test/cmstestdata/cms2015.root
 .vscode
 *.kdev4
 CMakeLists.txt.user
+Testing/

@@ -7,7 +7,7 @@ endif()
 include(cmake/modules/RecordCmdLine.cmake)
 include(ExternalProject)
 
-project(VecGeom VERSION 1.1.14)
+project(VecGeom VERSION 1.1.18)
 
 ################################################################################
 # - Core CMake settings
@@ -15,6 +15,7 @@ project(VecGeom VERSION 1.1.14)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR}/cmake/modules)
 include(MacroUtilities)
 include(CMakeDependentOption)
+include(IntelCompileFeatures)
 
 # - Though we check for some absolute paths, ensure there are no others
 set(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION ON)
@@ -43,7 +44,7 @@ string(TOUPPER ${CMAKE_BUILD_TYPE} _build_type)
 
 # - Setting the C++ compiler to use
 set("${CMAKE_CXX_COMPILER_ID}" TRUE CACHE STRING "C++ Compiler")
-if(NOT GNU AND NOT Clang AND NOT AppleClang AND NOT Intel)
+if(NOT GNU AND NOT Clang AND NOT AppleClang AND NOT Intel AND NOT IntelLLVM)
   message(WARNING "Unsupported compiler. Build will likely fail.")
 endif()
 
@@ -61,6 +62,9 @@ if(CCACHE_FOUND)
 endif()
 
 # - Basic library settings
+# Build statics with Position Independent Code
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # Review this as this is strictly incorrect for macOS (likely ROOT-ism)
 if(APPLE)
   set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
@@ -97,7 +101,7 @@ enum_option(VECGEOM_VECTOR DOC "Vector instruction set to be used"
   CASE_INSENSITIVE)
 
 # - ISA Backend
-set(VECGEOM_BACKENDS scalar umesimd vc)
+set(VECGEOM_BACKENDS scalar vc)
 enum_option(BACKEND DOC "Vector backend API to be used"
   TYPE STRING
   VALUES ${VECGEOM_BACKENDS}
@@ -106,8 +110,6 @@ enum_option(BACKEND DOC "Vector backend API to be used"
 # Case adjustment because pass to VecCore components is
 if(BACKEND STREQUAL "scalar")
   set(BACKEND "Scalar")
-elseif(BACKEND STREQUAL "umesimd")
-  set(BACKEND "UMESIMD")
 elseif(BACKEND STREQUAL "vc")
   set(BACKEND "Vc")
 endif()
@@ -117,7 +119,7 @@ string(TOUPPER "${BACKEND}" _BACKEND_UP)
 set(VECGEOM_${_BACKEND_UP} True)
 message(STATUS "Configuring with ${BACKEND} vector backend")
 
-if("${BACKEND}" MATCHES "Vc|UMESIMD")
+if("${BACKEND}" MATCHES "Vc")
   set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${BACKEND})
 endif()
 
@@ -247,7 +249,7 @@ endif()
 
 ################################################################################
 # Minimum version of VecCore we need.
-set(VecCore_VERSION "0.5.2")
+set(VecCore_VERSION "0.8.0")
 
 # Let's see if we can find VecCore
 if(NOT BUILTIN_VECCORE)
@@ -275,60 +277,58 @@ set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} VecCore::VecCore)
 # - Compiler Flags/Settings for each build type
 # We do this here as flags are dependent on chosen ISA
 # Flags will also be forwarded by CUDA when compiling C++.
+set(VECGEOM_ERROR_LIMIT 20 CACHE STRING "Limit number of errors output by compiler")
+mark_as_advanced(VECGEOM_ERROR_LIMIT)
+
 if(GNU)
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fPIC")
-
-  if(NOT CMAKE_CXX_COMPILER_VERSION VERSION_LESS "7")
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -faligned-new")
-    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -faligned-new")
-  endif()
-
-  set(VECGEOM_ERROR_LIMIT 20 CACHE STRING "Limit number of errors output by diagnostics.")
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fmax-errors=${VECGEOM_ERROR_LIMIT}")
-
-  # Enable pretty diagnostics coloring if gcc 4.9+ is being used
-  if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER 4.8.9999)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fdiagnostics-color=auto")
-  endif()
-
-  # gcc needs -ldl to be added explicitly
-  set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} ${CMAKE_DL_LIBS})
+  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
 
   if(CMAKE_BUILD_TYPE MATCHES Debug)
      set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ggdb -O0")
   else()
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -finline-limit=10000000 -ftree-vectorize")
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ftree-vectorize -finline-limit=10000000")
     if(FAST_MATH)
       set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ffast-math")
     endif()
   endif()
 
-elseif(Intel)
-  # CMake fails to add -std option for icc, so add it manually
-  if("${CMAKE_VERSION}" VERSION_LESS "3.6")
-    if(CMAKE_CXX_STANDARD STREQUAL 11)
-      list(APPEND CMAKE_CXX_FLAGS -std=c++11)
-    elseif(CMAKE_CXX_STANDARD STREQUAL 14)
-      list(APPEND CMAKE_CXX_FLAGS -std=c++14)
-    else()
-      message(FATAL_ERROR "Unsupported C++ standard requested")
-    endif()
+  if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "7")
+    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -faligned-new")
   endif()
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fPIC -diag-disable 3438")
+
+  if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "4.9")
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fdiagnostics-color=auto")
+  endif()
+
+elseif(Intel)
+  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
 
   if(CMAKE_BUILD_TYPE MATCHES Debug)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -g -O0")
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ggdb -O0")
   else()
     set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fno-alias")
   endif()
 
-elseif(Clang OR AppleClang)
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fPIC")
-
-  if(APPLE)
-    # prefer LLVM's standard C++ library on Mac OS X
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -stdlib=libc++")
+  if(NOT FAST_MATH)
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fp-model precise")
   endif()
+
+elseif(IntelLLVM)
+  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
+
+  if(CMAKE_BUILD_TYPE MATCHES Debug)
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ggdb -O0")
+  endif()
+
+  if(FAST_MATH)
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ffast-math")
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wno-tautological-compare")
+  else()
+    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fno-fast-math")
+  endif()
+
+elseif(Clang OR AppleClang)
+  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -ferror-limit=${VECGEOM_ERROR_LIMIT}")
 
   if(CMAKE_BUILD_TYPE MATCHES Debug)
     set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS}  -ggdb -O0")
@@ -339,7 +339,11 @@ elseif(Clang OR AppleClang)
     endif()
   endif()
 
-  set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} ${CMAKE_DL_LIBS})
+  # Whilst we don't test clang < 4, it is used to build the custom static
+  # analysis tools, and this causes it to barf...
+  if(CMAKE_CXX_COMPILER_VERSION GREATER_EQUAL "4")
+   set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -faligned-new")
+  endif()
 endif()
 
 # - Additional flags for coverage testing support
@@ -354,7 +358,7 @@ if(COVERAGE_TESTING)
     set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} profile_rt)
   endif()
 
-  if(Intel)
+  if(Intel OR IntelLLVM)
     message(FATAL_ERROR "Coverage testing not supported for icc.")
   endif()
 endif()
@@ -364,39 +368,29 @@ string(TOLOWER ${VECGEOM_VECTOR} _arch_lo)
 string(TOUPPER ${VECGEOM_VECTOR} _arch_up)
 
 if(${_arch_lo} MATCHES native)
-  if(Intel)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -xHost")
-    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -xHost")
+  if(Intel OR IntelLLVM)
+    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -march=native")
   elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc)64le")
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -mcpu=${_arch_lo} -mtune=${_arch_lo}")
     set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -mcpu=${_arch_lo} -mtune=${_arch_lo}")
   else()
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -march=${_arch_lo}")
     set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -march=${_arch_lo}")
   endif()
 elseif(NOT ${_arch_lo} MATCHES empty)
-  if(Intel)
-    if(${_arch_lo} MATCHES avx2)
-      set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -xCORE-${_arch_up}")
-      set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -xCORE-${_arch_up}")
-    else()
-      set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -x${_arch_up}")
-      set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -x${_arch_up}")
-    endif()
-  else()
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -m${_arch_lo}")
-    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -m${_arch_lo}")
-  endif()
+  set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -m${_arch_lo}")
 endif()
 message(STATUS "Compiling for ${_arch_up} SIMD architecture")
 
 ################################################################################
 # - CUDA compiler flags
+if(FAST_MATH)
+  set(NVCC_FAST_MATH "-use_fast_math")
+endif()
+
 if(CMAKE_BUILD_TYPE MATCHES RelWithDebInfo)
-  set(VECGEOM_NVCC_COMPILATION_FLAGS -g -G ${VECGEOM_NVCC_COMPILATION_FLAGS})
+  set(VECGEOM_NVCC_COMPILATION_FLAGS -g -lineinfo ${VECGEOM_NVCC_COMPILATION_FLAGS})
 endif()
 if(CMAKE_BUILD_TYPE MATCHES MinSizeRel)
-  set(VECGEOM_NVCC_COMPILATION_FLAGS -use_fast_math ${VECGEOM_NVCC_COMPILATION_FLAGS})
+  set(VECGEOM_NVCC_COMPILATION_FLAGS ${NVCC_FAST_MATH} ${VECGEOM_NVCC_COMPILATION_FLAGS})
 endif()
 
 if(VECGEOM_ENABLE_CUDA)
@@ -416,9 +410,9 @@ if(VECGEOM_ENABLE_CUDA)
 
   set(VECGEOM_NVCC_CONFIGS
     DEBUG -g -G -O0
-    RELEASE  -O3 -use_fast_math
-    RELWITHDEBINFO -g -G -O3 -use_fast_math
-    MINSIZEREL -use_fast_math)
+    RELEASE  -O3 ${NVCC_FAST_MATH}
+    RELWITHDEBINFO -g -lineinfo -O3 ${NVCC_FAST_MATH}
+    MINSIZEREL ${NVCC_FAST_MATH})
 
   # FindCUDA.mk generate cmake file for each .o file using
   # the cmake command:
@@ -474,7 +468,6 @@ endif()
 if(VECGEOM_ROOT)
   # ROOT install may be relying on ROOTSYS
   list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
-
   find_package(ROOT REQUIRED COMPONENTS Geom Graf3d)
 
   #---setup ROOT include + lib dirs
@@ -666,9 +659,12 @@ if(VECGEOM_ENABLE_CUDA)
 
   # some CUDA kernel code in "userspace" and test
   set(VECGEOM_CUDA_SRCS
+    source/BVHManager.cu
     source/CudaManager.cu
     source/CudaGlobalSymbols.cu
     # ?? Test code get compiled into vecgeomcuda ??
+    test/cuda/BVHTest.cu
+    test/cuda/GeometryTest.cu
     test/cuda/MapTest.cu
     test/cuda/MapTestClass.cu)
 
@@ -738,13 +734,25 @@ add_library(vecgeom
   ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h
   ${VECGEOM_COMMON_SRCS}
   ${VECGEOM_CPPONLY_SRCS})
+target_compile_features(vecgeom PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
+
+# Add compile options that vecgeom clients must compile their code using Vecgeom
+# with.
+# NB: We've already added them to CMAKE_CXX_FLAGS above, as they have to be in
+# CMAKE_CXX_FLAGS for the current CUDA build... This means we get some duplication
+# of flags on the command line, but this should not have side effects for the
+# flags that can be used.
+set(__VECGEOM_COMPILE_OPTIONS "${VECGEOM_COMPILATION_FLAGS}")
+separate_arguments(__VECGEOM_COMPILE_OPTIONS)
+target_compile_options(vecgeom PUBLIC ${__VECGEOM_COMPILE_OPTIONS})
+
 target_include_directories(vecgeom PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
   $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(vecgeom PUBLIC
-  ${VECGEOM_LIBRARIES}
-  ${VECGEOM_LIBRARIES_EXTERNAL})
+target_link_libraries(vecgeom
+  PUBLIC ${VECGEOM_LIBRARIES} ${VECGEOM_LIBRARIES_EXTERNAL}
+  PRIVATE ${CMAKE_DL_LIBS})
 
 if(VGM)
   add_dependencies(vecgeom VGM)
@@ -758,6 +766,11 @@ endif()
 
 # build the CUDA version of the library
 if(VECGEOM_ENABLE_CUDA)
+  # This is a hack to force the project include dirs as the first in
+  # the list passed to nvcc. Due to FindCUDA not respecting CMAKE_INCLUDE_DIRECTORIES_PROJECT_BEFORE
+  # Will disappear once migration to native CMake CUDA support is done.
+  cuda_include_directories("${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")
+
   cuda_add_library(vecgeomcuda ${VECGEOM_CUDA_SRCS} SHARED
     OPTIONS ${CUDA_ARCH}
     # For debug information we might need
@@ -867,7 +880,10 @@ install(EXPORT VecGeomTargets
 find_package(Doxygen)
 if(DOXYGEN_FOUND)
   set(DOXYFILE_OUTPUT_DIR  ${PROJECT_BINARY_DIR}/doxygen)
-  foreach(d doc/doxygen vecgeom persistency scripts source services)
+  foreach(d doc/doxygen VecGeom persistency scripts source services)
+    if(NOT EXISTS ${PROJECT_SOURCE_DIR}/${d})
+      message(SEND_ERROR "Doxygen configured wrongly: The path ${d} doesn't exist in ${PROJECT_SOURCE_DIR}.")
+    endif()
     set(DOXYFILE_SOURCE_DIRS "${DOXYFILE_SOURCE_DIRS} ${PROJECT_SOURCE_DIR}/${d}")
   endforeach()
 

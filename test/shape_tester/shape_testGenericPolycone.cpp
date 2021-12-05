@@ -24,7 +24,13 @@ int main(int argc, char *argv[])
   tester.setDebug(debug);
   tester.setStat(stat);
   tester.SetMaxPoints(npoints);
-  tester.SetSolidTolerance(1.e-7);
+
+  #ifndef VECGEOM_FLOAT_PRECISION
+    tester.SetSolidTolerance(1.e-7);
+  #else
+    tester.SetSolidTolerance(1.e-4);
+  #endif
+  
   tester.SetTestBoundaryErrors(false);
   int errCode = tester.Run(poly2);
 

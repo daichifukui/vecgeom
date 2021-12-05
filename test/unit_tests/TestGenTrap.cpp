@@ -138,7 +138,7 @@ bool TestGenTrap()
   assert(Dist < 0.);
 
   Vec_t testp;
-  Precision testValue = 0.11;
+  Precision testValue = 0.15;
   // X
   valid = trap1.Normal(ponxp, normal);
   testp = ponxp + testValue * normal;
@@ -237,12 +237,17 @@ bool TestGenTrap()
     assert(ApproxEqual<Precision>(Dist, kInfLength));
   }
 
-  // CalculateExtent
+
+  // Check Extent and cached BBox
 
   Vec_t minExtent, maxExtent;
+  Vec_t minBBox, maxBBox;
   trap2.Extent(minExtent, maxExtent);
+  trap2.GetUnplacedVolume()->GetBBox(minBBox, maxBBox);
   assert(ApproxEqual(minExtent, Vec_t(-3, -3, -5)));
   assert(ApproxEqual(maxExtent, Vec_t(3, 3, 5)));
+  assert(ApproxEqual(minExtent, minBBox));
+  assert(ApproxEqual(maxExtent, maxBBox));
   return true;
 }
 

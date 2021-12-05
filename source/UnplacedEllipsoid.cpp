@@ -20,6 +20,7 @@ VECCORE_ATT_HOST_DEVICE
 UnplacedEllipsoid::UnplacedEllipsoid()
 {
   fGlobalConvexity = true;
+  ComputeBBox();
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -32,6 +33,7 @@ UnplacedEllipsoid::UnplacedEllipsoid(Precision dx, Precision dy, Precision dz, P
   fEllipsoid.fZBottomCut = zBottomCut;
   fEllipsoid.fZTopCut    = zTopCut;
   CheckParameters();
+  ComputeBBox();
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -252,6 +254,7 @@ std::ostream &UnplacedEllipsoid::StreamInfo(std::ostream &os) const
   return os;
 }
 
+VECCORE_ATT_HOST_DEVICE
 void UnplacedEllipsoid::Print() const
 {
   printf("Ellipsoid {%.2f, %.2f, %.2f, %.2f, %.2f}", fEllipsoid.fDx, fEllipsoid.fDy, fEllipsoid.fDz,

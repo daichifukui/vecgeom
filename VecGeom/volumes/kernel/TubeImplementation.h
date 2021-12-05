@@ -269,16 +269,18 @@ void PhiPlaneTrajectoryIntersection(Precision alongX, Precision alongY, Precisio
   // approaching phi plane from the right side?
   // this depends whether we use it for DistanceToIn or DistanceToOut
   // Note: wedge normals poing towards the wedge inside, by convention!
+  Real_v dirDotNorm = dir.x() * normalX + dir.y() * normalY;
   if (insectorCheck)
-    ok = (dir.x() * normalX + dir.y() * normalY > Real_v(0.)); // DistToIn  -- require tracks entering volume
+    ok = (dirDotNorm > Real_v(0.)); // DistToIn  -- require tracks entering volume
   else
-    ok = (dir.x() * normalX + dir.y() * normalY < Real_v(0.)); // DistToOut -- require tracks leaving volume
+    ok = (dirDotNorm < Real_v(0.)); // DistToOut -- require tracks leaving volume
 
   // if( vecCore::EarlyReturnAllowed() && vecCore::MaskEmpty(ok) ) return;
 
   Real_v dirDotXY = (dir.y() * alongX - dir.x() * alongY);
   dist            = (alongY * pos.x() - alongX * pos.y()) / NonZero(dirDotXY);
-  ok &= dist > -kHalfTolerance;
+  // A.G to check validity, we have to compare with tolerance the safety rather than the distance to plane
+  ok &= (dist * Abs(dirDotNorm)) > -kHalfTolerance;
   // if( vecCore::EarlyReturnAllowed() && vecCore::MaskEmpty(ok) ) return;
 
   if (insectorCheck) {
@@ -286,7 +288,7 @@ void PhiPlaneTrajectoryIntersection(Precision alongX, Precision alongY, Precisio
     Real_v hity = pos.y() + dist * dir.y();
     Real_v hitz = pos.z() + dist * dir.z();
     Real_v r2   = hitx * hitx + hity * hity;
-    ok &= Abs(hitz) <= tube.fTolIz && (r2 >= tube.fTolIrmin2) && (r2 <= tube.fTolIrmax2);
+    ok &= Abs(hitz) <= tube.fTolOz && (r2 >= tube.fTolOrmin2) && (r2 <= tube.fTolOrmax2);
 
     // GL: tested with this if(PosDirPhiVec) around if(insector), so
     // if(insector){} requires PosDirPhiVec==true to run
@@ -310,11 +312,9 @@ typename vecCore::Mask_v<Real_v> IsOnTubeSurface(UnplacedStruct_t const &tube, V
 {
   const Real_v rho = point.Perp2();
   if (ForInnerSurface) {
-    return (rho >= (tube.fRmin2 - kTolerance * tube.fRmin)) && (rho <= (tube.fRmin2 + kTolerance * tube.fRmin)) &&
-           (Abs(point.z()) < (tube.fZ + kTolerance));
+    return (rho >= tube.fTolOrmin2) && (rho <= tube.fTolIrmin2) && (Abs(point.z()) < (tube.fZ + kTolerance));
   } else {
-    return (rho >= (tube.fRmax2 - kTolerance * tube.fRmax)) && (rho <= (tube.fRmax2 + kTolerance * tube.fRmax)) &&
-           (Abs(point.z()) < (tube.fZ + kTolerance));
+    return (rho >= tube.fTolIrmax2) && (rho <= tube.fTolOrmax2) && (Abs(point.z()) < (tube.fZ + kTolerance));
   }
 }
 
@@ -410,9 +410,9 @@ struct TubeImplementation {
     Real_v r2 = point.x() * point.x() + point.y() * point.y();
     // calculate cone radius at the z-height of position
 
-    completelyoutside |= r2 > MakePlusTolerantSquare<ForInside>(tube.fRmax, tube.fRmax2);
+    completelyoutside |= r2 > MakePlusTolerantSquare<ForInside>(tube.fRmax);
     if (ForInside) {
-      completelyinside &= r2 < MakeMinusTolerantSquare<ForInside>(tube.fRmax, tube.fRmax2);
+      completelyinside &= r2 < MakeMinusTolerantSquare<ForInside>(tube.fRmax);
     }
     if (vecCore::EarlyReturnAllowed()) {
       if (vecCore::MaskFull(completelyoutside)) {
@@ -422,9 +422,9 @@ struct TubeImplementation {
 
     // check on RMIN
     if (checkRminTreatment<tubeTypeT>(tube)) {
-      completelyoutside |= r2 <= MakeMinusTolerantSquare<ForInside>(tube.fRmin, tube.fRmin2);
+      completelyoutside |= r2 <= MakeMinusTolerantSquare<ForInside>(tube.fRmin);
       if (ForInside) {
-        completelyinside &= r2 > MakePlusTolerantSquare<ForInside>(tube.fRmin, tube.fRmin2);
+        completelyinside &= r2 > MakePlusTolerantSquare<ForInside>(tube.fRmin);
       }
       if (vecCore::EarlyReturnAllowed()) {
         if (vecCore::MaskFull(completelyoutside)) {
@@ -434,8 +434,8 @@ struct TubeImplementation {
     }
 
     if (checkPhiTreatment<tubeTypeT>(tube)) {
-      Bool_v completelyoutsidephi;
-      Bool_v completelyinsidephi;
+      Bool_v completelyoutsidephi(false);
+      Bool_v completelyinsidephi(false);
       tube.fPhiWedge.GenericKernelForContainsAndInside<Real_v, ForInside>(point, completelyinsidephi,
                                                                           completelyoutsidephi);
 
@@ -707,14 +707,14 @@ struct TubeImplementation {
     Real_v crmin = rsq;
 
     // if outside of Rmax, return -1
-    done |= crmax > kTolerance * tube.fRmax;
+    done |= crmax > Real_v(2.0 * kTolerance * tube.fRmax);
     if (vecCore::EarlyReturnAllowed() && vecCore::MaskFull(done)) return;
 
     if (checkRminTreatment<tubeTypeT>(tube)) {
       // if point is within inner-hole of a hollow tube, it is outside of the
       // tube --> return -1
       crmin -= tube.fRmin2; // avoid a division for now
-      done |= crmin < -kTolerance * tube.fRmin;
+      done |= crmin < Real_v(-2.0 * kTolerance * tube.fRmin);
       if (vecCore::EarlyReturnAllowed() && vecCore::MaskFull(done)) return;
     }
 

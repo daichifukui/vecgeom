@@ -1,0 +1,2 @@
+version=4
+https://gitlab.cern.ch/VecGeom/VecGeom/tags?sort=updated_desc archive/v?@ANY_VERSION@/.*@ARCHIVE_EXT@

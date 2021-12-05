@@ -1,0 +1,33 @@
+Source: vecgeom
+Section: libs
+Priority: optional
+Maintainer: Debian Science Maintainers <debian-science-maintainers@lists.alioth.debian.org>
+Uploaders: Stephan Lachnit <stephanlachnit@debian.org>
+Build-Depends:
+ debhelper-compat (= 13),
+ cmake,
+ veccore,
+Standards-Version: 4.6.0.1
+Rules-Requires-Root: no
+Vcs-Browser: https://salsa.debian.org/science-team/vecgeom
+Vcs-Git: https://salsa.debian.org/science-team/vecgeom.git
+Homepage: https://gitlab.cern.ch/VecGeom/VecGeom
+
+Package: vecgeom-dev
+Section: libdevel
+Architecture: any
+Multi-Arch: same
+Depends:
+ vecgeom1.1 (= ${binary:Version}),
+ ${misc:Depends},
+Description: <insert up to 60 chars description>
+ <insert long description, indented with spaces>
+
+Package: vecgeom1.1
+Architecture: any
+Multi-Arch: same
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Description: <insert up to 60 chars description>
+ <insert long description, indented with spaces>

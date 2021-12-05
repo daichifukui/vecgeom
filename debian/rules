@@ -1,0 +1,24 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+# Use Vc only on amd64, arm, arm64 and i386, else Scalar
+ifeq (,$(filter $(DEB_TARGET_ARCH),amd64 arm arm64 i386))
+	BACKEND=Scalar
+else
+	BACKEND=Vc
+	VC_TARGET_ARCHITECTURE=-DTARGET_ARCHITECTURE=none
+endif
+
+
+%:
+	dh $@
+
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-DBUILD_TESTING=OFF \
+		-DROOT=ON \
+		-DGDML=ON \
+		-DEMBREE=ON \
+		-DBACKEND=${BACKEND} ${VC_TARGET_ARCHITECTURE} \

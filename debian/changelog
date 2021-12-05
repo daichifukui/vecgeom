@@ -1,0 +1,5 @@
+vecgeom (1.1.14-1) unstable; urgency=medium
+
+  * Initial release (Closes: #988526)  <nnnn is the bug number of your ITP>
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Tue, 18 May 2021 20:12:10 +0200

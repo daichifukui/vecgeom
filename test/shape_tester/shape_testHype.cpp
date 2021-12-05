@@ -17,8 +17,11 @@ int main(int argc, char *argv[])
   tester.setDebug(debug);
   tester.setStat(stat);
   tester.SetMaxPoints(npoints);
-  tester.SetSolidTolerance(1.e-9);
   tester.SetTestBoundaryErrors(true);
+  #ifdef VECGEOM_FLOAT_PRECISION
+     tester.SetSolidTolerance(1.e-4);
+     tester.SetSolidFarAway(1.e4);
+  #endif
   int errCode = tester.Run(hype);
 
   std::cout << "Final Error count for Shape *** " << hype->GetName() << "*** = " << errCode << "\n";

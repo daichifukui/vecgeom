@@ -65,7 +65,7 @@ private:
   bool processNode(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
   bool processSolid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
   bool processLogicVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VPlacedVolume *const processPhysicalVolume(
+  vecgeom::VECGEOM_IMPL_NAMESPACE::VPlacedVolume *processPhysicalVolume(
       XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
   bool processWorld(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
   bool processConstant(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
@@ -112,6 +112,8 @@ private:
   const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTrd(
       XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
   const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTrapezoid(
+      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processGenTrap(
       XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
   const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processParaboloid(
       XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);

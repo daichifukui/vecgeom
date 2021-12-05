@@ -72,7 +72,7 @@ UnplacedPolycone *Maker<UnplacedPolycone>::MakeInstance(Precision phistart, Prec
   }
   if (isCompletelyNonHollow) {
     if (deltaphi >= 2 * M_PI) {
-      return new SUnplacedPolycone<ConeTypes::NonHollowCone>(phistart, deltaphi, Nz, z, rmin, rmax);
+      return new SUnplacedPolycone<ConeTypes::NonHollowCone>(phistart, 2 * M_PI, Nz, z, rmin, rmax);
     }
     if (deltaphi == M_PI) {
       return new SUnplacedPolycone<ConeTypes::NonHollowConeWithPiSector>(phistart, deltaphi, Nz, z, rmin, rmax);
@@ -90,7 +90,7 @@ UnplacedPolycone *Maker<UnplacedPolycone>::MakeInstance(Precision phistart, Prec
   }
   if (isCompletelyHollow) {
     if (deltaphi >= 2 * M_PI) {
-      return new SUnplacedPolycone<ConeTypes::HollowCone>(phistart, deltaphi, Nz, z, rmin, rmax);
+      return new SUnplacedPolycone<ConeTypes::HollowCone>(phistart, 2 * M_PI, Nz, z, rmin, rmax);
     }
     if (deltaphi == M_PI) {
       return new SUnplacedPolycone<ConeTypes::HollowConeWithPiSector>(phistart, deltaphi, Nz, z, rmin, rmax);
@@ -157,6 +157,7 @@ G4VSolid const *UnplacedPolycone::ConvertToGeant4(char const *label) const
 #endif
 #endif
 
+VECCORE_ATT_HOST_DEVICE
 void UnplacedPolycone::Reset()
 {
   Precision phiStart = fPolycone.fOriginal_parameters->fHStart_angle;
@@ -226,6 +227,7 @@ UnplacedPolycone::UnplacedPolycone(Precision phiStart, // initial phi starting a
     zarg[i] = zVect[i];
   }
   fPolycone.Init(phiStart, phiTotal, fPolycone.fNz, zarg, rmin, rmax);
+  ComputeBBox();
   delete[] rmin;
   delete[] rmax;
   delete[] zarg;

@@ -18,6 +18,7 @@
 #include <iostream>
 #include <vector>
 #include <set>
+#include <unordered_map>
 
 namespace vecgeom {
 
@@ -56,7 +57,7 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
 {
   Stopwatch timer, overalltimer;
   overalltimer.Start();
-  if (verbose_ > 0) std::cerr << "Starting synchronization to GPU.\n";
+  if (verbose_ > 0) std::cout << "Starting synchronization to GPU.\n";
 
 #ifdef VECGEOM_USE_NAVINDEX
   if (NavIndexTable::Instance()->GetTableSize() == 0)
@@ -75,9 +76,9 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
   // Create new objects with pointers adjusted to point to GPU memory, then
   // copy them to the allocated memory locations on the GPU.
 
-  if (verbose_ > 1) std::cerr << "Copying geometry to GPU..." << std::endl;
+  if (verbose_ > 1) std::cout << "Copying geometry to GPU..." << std::endl;
 
-  if (verbose_ > 2) std::cerr << "\nCopying logical volumes...";
+  if (verbose_ > 2) std::cout << "\nCopying logical volumes...";
   timer.Start();
   for (std::set<LogicalVolume const *>::const_iterator i = logical_volumes_.begin(); i != logical_volumes_.end(); ++i) {
 
@@ -85,9 +86,9 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
                     LookupLogical(*i));
   }
   timer.Stop();
-  if (verbose_ > 2) std::cerr << " OK; TIME NEEDED " << timer.Elapsed() << "s \n";
+  if (verbose_ > 2) std::cout << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
-  if (verbose_ > 2) std::cerr << "Copying unplaced volumes...";
+  if (verbose_ > 2) std::cout << "Copying unplaced volumes...";
   timer.Start();
   for (std::set<VUnplacedVolume const *>::const_iterator i = unplaced_volumes_.begin(); i != unplaced_volumes_.end();
        ++i) {
@@ -95,40 +96,30 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
     (*i)->CopyToGpu(LookupUnplaced(*i));
   }
   timer.Stop();
-  if (verbose_ > 2) std::cout << " OK; TIME NEEDED " << timer.Elapsed() << "s \n";
+  if (verbose_ > 2) std::cout << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
   if (verbose_ > 2) std::cout << "Copying transformations_...";
   timer.Start();
-  for (std::set<Transformation3D const *>::const_iterator i = transformations_.begin(); i != transformations_.end();
-       ++i) {
+  {
+    std::vector<Transformation3D const *> trafos;
+    std::vector<DevicePtr<cuda::Transformation3D>> devPtrs;
+    for (Transformation3D const *trafo : transformations_) {
+      trafos.push_back(trafo);
+      devPtrs.push_back(LookupTransformation(trafo));
+    }
 
-    (*i)->CopyToGpu(LookupTransformation(*i));
+    Transformation3D::CopyManyToGpu(trafos, devPtrs);
   }
   timer.Stop();
-  if (verbose_ > 2) std::cout << " OK; TIME NEEDED " << timer.Elapsed() << "s \n";
+  if (verbose_ > 2) std::cout << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
   if (verbose_ > 2) std::cout << "Copying placed volumes...";
-  // TODO: eventually we want to copy the placed volumes in one go (since they live now in contiguous buffers on both
-  // sides
-  // (the catch is that we will need to fix the virtual table pointers on the device side manually )
-
   timer.Start();
-  for (std::set<VPlacedVolume const *>::const_iterator i = placed_volumes_.begin(); i != placed_volumes_.end(); ++i) {
 
-    (*i)->CopyToGpu(LookupLogical((*i)->GetLogicalVolume()), LookupTransformation((*i)->GetTransformation()),
-                    LookupPlaced(*i));
+  CopyPlacedVolumes();
 
-    // check (assert) that everything is ok concerning the order of placed volume objects
-    // also asserts that sizeof(vecgeom::cxx::VPlacedVolume) == sizeof(vecgeom::cuda::VPlacedVolume)
-    assert((size_t)(*i) ==
-           (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) + sizeof(vecgeom::cxx::VPlacedVolume) * (*i)->id());
-#ifdef VECGEOM_ENABLE_CUDA
-    assert((size_t)(LookupPlaced(*i).GetPtr()) ==
-           (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::cxx::VPlacedVolume) * (*i)->id());
-#endif
-  }
   timer.Stop();
-  if (verbose_ > 2) std::cout << " OK; TIME NEEDED " << timer.Elapsed() << "s \n";
+  if (verbose_ > 2) std::cout << (verbose_ > 3 ? "\n\t" : " ") << "OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
   if (verbose_ > 2) std::cout << "Copying daughter arrays...";
   timer.Start();
@@ -154,7 +145,22 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
     (*i)->CopyToGpu(LookupDaughterArray(*i), LookupDaughters(*i));
   }
   timer.Stop();
-  if (verbose_ > 2) std::cout << " OK; TIME NEEDED " << timer.Elapsed() << "s \n";
+  if (verbose_ > 2) std::cout << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
+
+  if (verbose_ > 2) std::cout << "Copying bounding boxes...";
+  timer.Start();
+  {
+    std::vector<VUnplacedVolume const *> volumes;
+    std::vector<DevicePtr<cuda::VUnplacedVolume>> devPtrs;
+    for (VUnplacedVolume const *vol : unplaced_volumes_) {
+      volumes.push_back(vol);
+      devPtrs.push_back(LookupUnplaced(vol));
+    }
+
+    VUnplacedVolume::CopyBBoxesToGpu(volumes, devPtrs);
+  }
+  timer.Stop();
+  if (verbose_ > 2) std::cout << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
   synchronized_ = true;
 
@@ -266,7 +272,7 @@ bool CudaManager::AllocateNavIndexOnCoproc()
   auto table_size = NavIndexTable::Instance()->GetTableSize();
   auto table      = NavIndexTable::Instance()->GetTable();
 
-  if (verbose_ > 2) std::cout << "Allocating navigation index table...\n";
+  if (verbose_ > 2) std::cout << "Allocating navigation index table...";
 
   GpuAddress gpu_address;
   gpu_address.Allocate(table_size);
@@ -297,7 +303,7 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
   // we start from the compact buffer on the CPU
   unsigned int size = placed_volumes_.size();
 
-  if (verbose_ > 2) std::cout << "Allocating placed volumes...\n";
+  if (verbose_ > 2) std::cout << "Allocating placed volumes...";
 
   size_t totalSize = 0;
   // calculate total size of buffer on GPU to hold the GPU copies of the collection
@@ -394,8 +400,8 @@ void CudaManager::AllocateGeometry()
   }
 
   if (verbose_ > 0) {
-    fprintf(stderr, "NUMBER OF PLACED VOLUMES %ld\n", placed_volumes_.size());
-    fprintf(stderr, "NUMBER OF UNPLACED VOLUMES %ld\n", unplaced_volumes_.size());
+    printf("NUMBER OF PLACED VOLUMES %ld\n", placed_volumes_.size());
+    printf("NUMBER OF UNPLACED VOLUMES %ld\n", unplaced_volumes_.size());
   }
 }
 
@@ -443,49 +449,50 @@ void CudaManager::ScanGeometry(VPlacedVolume const *const volume)
 }
 
 template <typename Type>
-typename CudaManager::GpuAddress CudaManager::Lookup(Type const *const key)
+typename CudaManager::GpuAddress CudaManager::Lookup(Type const *const key) const
 {
   const CpuAddress cpu_address = ToCpuAddress(key);
-  GpuAddress output            = memory_map_[cpu_address];
-  assert(output != nullptr);
-  return output;
+  const auto iter              = memory_map_.find(cpu_address);
+  assert(iter != memory_map_.end());
+  return iter->second;
 }
 
 template <typename Type>
-typename CudaManager::GpuAddress CudaManager::Lookup(DevicePtr<Type> key)
+typename CudaManager::GpuAddress CudaManager::Lookup(DevicePtr<Type> key) const
 {
   GpuAddress gpu_address(key);
-  GpuAddress output = gpu_memory_map_[gpu_address];
-  assert(output != nullptr);
-  return output;
+  const auto iter = gpu_memory_map_.find(gpu_address);
+  assert(iter != gpu_memory_map_.end());
+  return iter->second;
 }
 
-DevicePtr<cuda::VUnplacedVolume> CudaManager::LookupUnplaced(VUnplacedVolume const *const host_ptr)
+DevicePtr<cuda::VUnplacedVolume> CudaManager::LookupUnplaced(VUnplacedVolume const *const host_ptr) const
 {
   return DevicePtr<cuda::VUnplacedVolume>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::LogicalVolume> CudaManager::LookupLogical(LogicalVolume const *const host_ptr)
+DevicePtr<cuda::LogicalVolume> CudaManager::LookupLogical(LogicalVolume const *const host_ptr) const
 {
   return DevicePtr<cuda::LogicalVolume>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::VPlacedVolume> CudaManager::LookupPlaced(VPlacedVolume const *const host_ptr)
+DevicePtr<cuda::VPlacedVolume> CudaManager::LookupPlaced(VPlacedVolume const *const host_ptr) const
 {
   return DevicePtr<cuda::VPlacedVolume>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::Transformation3D> CudaManager::LookupTransformation(Transformation3D const *const host_ptr)
+DevicePtr<cuda::Transformation3D> CudaManager::LookupTransformation(Transformation3D const *const host_ptr) const
 {
   return DevicePtr<cuda::Transformation3D>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::Vector<CudaManager::CudaDaughter_t>> CudaManager::LookupDaughters(Vector<Daughter> *const host_ptr)
+DevicePtr<cuda::Vector<CudaManager::CudaDaughter_t>> CudaManager::LookupDaughters(
+    Vector<Daughter> *const host_ptr) const
 {
   return DevicePtr<cuda::Vector<CudaManager::CudaDaughter_t>>(Lookup(host_ptr));
 }
 
-DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<Daughter> *const host_ptr)
+DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<Daughter> *const host_ptr) const
 {
   GpuAddress daughters_(LookupDaughters(host_ptr));
   return DevicePtr<CudaManager::CudaDaughter_t>(Lookup(daughters_));
@@ -494,6 +501,48 @@ DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<D
 void CudaManager::PrintGeometry() const
 {
   CudaManagerPrintGeometry(world_gpu());
+}
+
+/**
+ * Sort all placed volumes by type, and bulk-copy all instances of each type to the device.
+ */
+void CudaManager::CopyPlacedVolumes() const
+{
+  struct TypeInfoForPlaced {
+    std::vector<vecgeom::cxx::VPlacedVolume const *> hostVol;
+    std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::LogicalVolume>> logical;
+    std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::Transformation3D>> trafo;
+    std::vector<vecgeom::cxx::CudaManager::CudaDaughterPtr_t> gpuVol;
+  };
+
+  std::unordered_map<std::type_index, TypeInfoForPlaced> typesToCopy;
+  for (VPlacedVolume const *pvol : placed_volumes_) {
+    const std::type_index tidx{typeid(*pvol)};
+
+    auto &typeInfo = typesToCopy[std::type_index(typeid(*pvol))];
+    typeInfo.hostVol.push_back(pvol);
+    typeInfo.logical.push_back(LookupLogical(pvol->GetLogicalVolume()));
+    typeInfo.trafo.push_back(LookupTransformation(pvol->GetTransformation()));
+    typeInfo.gpuVol.push_back(LookupPlaced(pvol));
+
+    // check (assert) that everything is ok concerning the order of placed volume objects
+    // also asserts that sizeof(vecgeom::cxx::VPlacedVolume) == sizeof(vecgeom::cuda::VPlacedVolume)
+    assert((size_t)(pvol) ==
+           (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
+#ifdef VECGEOM_ENABLE_CUDA
+    assert((size_t)(LookupPlaced(pvol).GetPtr()) ==
+           (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
+#endif
+  }
+
+  for (const auto &type_volInfo : typesToCopy) {
+    const auto &volInfo                 = type_volInfo.second;
+    const VPlacedVolume *const firstVol = volInfo.hostVol.front();
+    if (verbose_ > 3) {
+      std::cout << "\n\t" << volInfo.hostVol.size() << "\t" << type_volInfo.first.name();
+    }
+    firstVol->CopyManyToGpu(volInfo.hostVol, volInfo.logical, volInfo.trafo, volInfo.gpuVol);
+  }
 }
 
 // template <typename TrackContainer>

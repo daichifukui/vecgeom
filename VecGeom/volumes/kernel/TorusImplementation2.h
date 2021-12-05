@@ -211,22 +211,21 @@ struct TorusImplementation2 {
     Bool_v done = Bool_v(false);
     distance    = kInfLength;
 
-    if (vecCore::EarlyReturnAllowed()) {
-      // very simple calculations -- only if can save some time
-      Real_v distz = Abs(point.z()) - torus.rmax();
-      done |= distz > kHalfTolerance;
+    // very simple calculations -- only if can save some time
+    Real_v distz = Abs(point.z()) - torus.rmax();
+    done |= distz > kHalfTolerance;
 
-      // outside of bounding tube?
-      Real_v rsq = point.x() * point.x() + point.y() * point.y();
-      // Real_v rdotv = point.x()*dir.x() + point.y()*dir.y();
-      Precision outerExclRadius = torus.rtor() + torus.rmax() + kHalfTolerance;
-      done |= rsq > outerExclRadius * outerExclRadius;
-      Precision innerExclRadius = torus.rtor() - torus.rmax() - kHalfTolerance;
-      done |= rsq < innerExclRadius * innerExclRadius;
-      vecCore__MaskedAssignFunc(distance, done, Real_v(-1.));
-      if (vecCore::MaskFull(done)) return;
-    }
-
+    // outside of bounding tube?
+    Real_v rsq = point.x() * point.x() + point.y() * point.y();
+    // Real_v rdotv = point.x()*dir.x() + point.y()*dir.y();
+    Precision outerExclRadius = torus.rtor() + torus.rmax() + kHalfTolerance;
+    done |= rsq > outerExclRadius * outerExclRadius;
+    Precision innerExclRadius = torus.rtor() - torus.rmax() - kHalfTolerance;
+    done |= rsq < innerExclRadius * innerExclRadius;
+    vecCore__MaskedAssignFunc(distance, done, Real_v(-1.));
+    if (vecCore::EarlyReturnAllowed() && vecCore::MaskFull(done))
+      return;
+    
     //=== Use InsideKernel() for a quick check, and if outside --> return -1
     // Bool_t inside=false, outside=false;
     // GenericKernelForContainsAndInside<Backend,true,true>(torus, point, inside, outside);
@@ -236,9 +235,9 @@ struct TorusImplementation2 {
     TorusImplementation2::InsideKernel<Real_v, Inside_v>(torus, point, locus);
     vecCore__MaskedAssignFunc(distance, locus == EInside::kOutside, Real_v(-1.));
     done |= locus == EInside::kOutside;
-    vecCore__MaskedAssignFunc(distance, done, Real_v(-1.));
-    if (vecCore::EarlyReturnAllowed() && vecCore::MaskFull(done)) return;
-
+    if (vecCore::EarlyReturnAllowed() && vecCore::MaskFull(done))
+      return;
+  
     Real_v dout = ToBoundary<Real_v, false>(torus, point, dir, torus.rmax(), true);
     // ToBoundary<Backend, false, true>(torus, point, dir, torus.rmax());
     Real_v din(kInfLength);
@@ -288,7 +287,7 @@ struct TorusImplementation2 {
       }
     }
 
-    vecCore__MaskedAssignFunc(distance, distance >= kInfLength, Real_v(-1.));
+    vecCore__MaskedAssignFunc(distance, done || distance >= kInfLength, Real_v(-1.));
   }
 
   template <typename Real_v, typename Bool_v, bool notForDisk>
@@ -339,8 +338,8 @@ struct TorusImplementation2 {
     // check if second call to Abs is compiled away
     // and it can anyway not be vectorized
     /* rmax */
-    using Bool_v            = vecCore::Mask_v<Real_v>;
-    constexpr Precision tol = 100. * vecgeom::kTolerance;
+    using Bool_v                = vecCore::Mask_v<Real_v>;
+    VECGEOM_CONST Precision tol = 100. * vecgeom::kTolerance;
 
     Real_v rxy   = Sqrt(point[0] * point[0] + point[1] * point[1]);
     Real_v radsq = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
@@ -396,8 +395,8 @@ struct TorusImplementation2 {
     // to the torus is decreasing while moving along the given direction.
 
     // Compute coeficients of the quartic
-    Real_v s             = vecgeom::kInfLength;
-    constexpr Real_v tol = 100. * vecgeom::kTolerance;
+    Real_v s                 = vecgeom::kInfLength;
+    VECGEOM_CONST Real_v tol = 100. * vecgeom::kTolerance;
     Real_v r0sq          = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
     Real_v rdotn         = pt[0] * dir[0] + pt[1] * dir[1] + pt[2] * dir[2];
     Real_v rsumsq        = torus.rtor2() + radius * radius;

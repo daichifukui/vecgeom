@@ -8,10 +8,16 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/base/RNG.h"
+
 #ifdef VECGEOM_ROOT
 #include "utilities/Visualizer.h"
 #endif
-const double kApproxEqualTolerance = 1E-6;
+
+#ifdef VECGEOM_FLOAT_PRECISION
+const Precision kApproxEqualTolerance = 1e-3;
+#else
+const Precision kApproxEqualTolerance = 1e-6;
+#endif
 
 using vecgeom::Precision;
 using Vec_t = vecgeom::Vector3D<Precision>;
@@ -45,7 +51,8 @@ public:
   inline void SetOutsideMaxRadiusMultiple(const Precision percent) { fOutsideMaxRadiusMultiple = percent; }
   inline void SetOutsideRandomDirectionPercent(const Precision percent) { fOutsideRandomDirectionPercent = percent; }
   inline void SetSaveAllData(const bool safe) { fIfSaveAllData = safe; }
-  inline void SetSolidTolerance(Precision value) { fSolidTolerance = value; }
+  inline void SetSolidTolerance(const Precision value) { fSolidTolerance = value; }
+  inline void SetSolidFarAway(const Precision value) { fSolidFarAway = value; }
   inline void SetTestBoundaryErrors(bool flag) { fTestBoundaryErrors = flag; }
   void SetFolder(const std::string &newFolder);
   void SetVerbose(int verbose) { fVerbose = verbose; }
@@ -87,7 +94,7 @@ private:
   void FlushSS(std::stringstream &ss);
   void Flush(const std::string &s);
 
-  Vec_t GetPointOnOrb(double r);
+  Vec_t GetPointOnOrb(Precision r);
   Vec_t GetRandomDirection();
 
   int TestBoundaryPrecision(int mode);
@@ -115,7 +122,7 @@ private:
   int XRayProfile(double theta = 45, int nphi = 15, int ngrid = 1000, bool useeps = true);
   int Integration(double theta = 45, double phi = 45, int ngrid = 1000, bool useeps = true, int npercell = 1,
                   bool graphics = true);
-  double CrossedLength(const Vec_t &point, const Vec_t &dir, bool useeps);
+  Precision CrossedLength(const Vec_t &point, const Vec_t &dir, bool useeps);
   void CreatePointsAndDirections();
   void CreatePointsAndDirectionsSurface();
   void CreatePointsAndDirectionsEdge();
@@ -141,11 +148,11 @@ private:
     return rand;
   }
 
-  inline double RandomIncrease()
+  inline Precision RandomIncrease()
   {
-    double tolerance = vecgeom::kTolerance;
-    double rand      = -1 + 2 * fRNG.uniform();
-    double dif       = tolerance * 0.1 * rand;
+    Precision tolerance = vecgeom::kTolerance;
+    Precision rand      = -1 + 2 * fRNG.uniform();
+    Precision dif       = tolerance * 0.1 * rand;
     return dif;
   }
 
@@ -160,7 +167,8 @@ private:
   bool ShapeConventionInsidePoint();  // Function to check conventions for Inside Points
   bool ShapeConventionOutsidePoint(); // Function to check conventions for Outside Points
   void SetNumDisp(int);               // Function to set num. of points to be displayed during convention failure
-  bool ApproxEqual(const double x, const double y); // Helper function to check approximate equality
+  bool ApproxEqual(const double &x, const double &y); // Helper function to check approximate equality of doubles
+  bool ApproxEqual(const float &x, const float &y); // Helper function to check approximate equality of floats
   // Return true if the 3vector check is approximately equal to target
   template <class Vec_t>
   bool ApproxEqual(const Vec_t &check, const Vec_t &target);
@@ -168,7 +176,7 @@ private:
 protected:
   Vec_t GetRandomPoint() const;
   double GaussianRandom(const double cutoff) const;
-  void ReportError(int *nError, Vec_t &p, Vec_t &v, double distance, std::string comment); //, std::ostream &fLogger );
+  void ReportError(int *nError, Vec_t &p, Vec_t &v, Precision distance, std::string comment); //, std::ostream &fLogger );
   void ClearErrors();
   int CountErrors() const;
 
@@ -199,8 +207,8 @@ private:
   ImplT const *fVolume;      // Pointer that owns shape object.
   std::string fVolumeString; // data member to store the name of volume;
 
-  std::vector<double> fResultDouble; // stl vector for storing the double results
-  std::vector<Vec_t> fResultVector;  // stl vector for storing the vector results
+  std::vector<Precision> fResultPrecision; // stl vector for storing the double/float results
+  std::vector<Vec_t> fResultVector;        // stl vector for storing the vector results
 
   int fOffsetSurface;    // offset of surface points
   int fOffsetInside;     // offset of inside points
@@ -229,7 +237,8 @@ private:
   int fNumDisp;    // number of points to be displayed in case a shape is not following conventions.
   bool fVisualize; // Flag to be set or unset by EnableDebugger() function that user will
   // call with true parameter if want to see visualization in case of some mismatch
-  double fSolidTolerance; // Tolerance on boundary declared by solid (default kTolerance)
+  Precision fSolidTolerance; // Tolerance on boundary declared by solid (default kTolerance)
+  Precision fSolidFarAway; // Distance to shoot points at from solid in TestFarAwayPoints
 #ifdef VECGEOM_ROOT
   vecgeom::Visualizer fVisualizer; // Visualizer object to visualize the geometry if fVisualize is set.
 #endif

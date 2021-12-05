@@ -19,6 +19,7 @@ UnplacedParaboloid::UnplacedParaboloid() : fCubicVolume(0), fSurfaceArea(0)
 {
   // default constructor
   fGlobalConvexity = true;
+  ComputeBBox();
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -28,6 +29,7 @@ UnplacedParaboloid::UnplacedParaboloid(const Precision rlo, const Precision rhi,
   CalcCapacity();
   CalcSurfaceArea();
   fGlobalConvexity = true;
+  ComputeBBox();
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -136,6 +138,7 @@ std::ostream &UnplacedParaboloid::StreamInfo(std::ostream &os) const
   return os;
 }
 
+VECCORE_ATT_HOST_DEVICE
 void UnplacedParaboloid::Print() const
 {
   // printf("UnplacedParaboloid {%.2f}", GetRadius());

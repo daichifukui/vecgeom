@@ -184,17 +184,15 @@ public:
   VECCORE_ATT_HOST_DEVICE
   typename vecCore::Mask_v<Real_v> IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const
   {
-
-    Real_v rho2 = point.Perp2();
     Real_v rhs(0.);
     if (ForStartTheta) {
-      rhs = tanSTheta * point.z();
+      rhs = Abs(tanSTheta * point.z());
     } else {
-      rhs = tanETheta * point.z();
+      rhs = Abs(tanETheta * point.z());
     }
-    Real_v rhs2 = rhs * rhs;
-    return rho2 >= MakeMinusTolerantSquare<true>(Abs(rhs), rhs2) &&
-           rho2 <= MakePlusTolerantSquare<true>(Abs(rhs), rhs2);
+    Real_v rho2 = point.Perp2();
+    return rho2 >= MakeMinusTolerantSquare<true>(rhs) &&
+           rho2 <= MakePlusTolerantSquare<true>(rhs);
   }
 
   /* Function Name : IsPointOnSurfaceAndMovingOut<Real_v, ForStartTheta, MovingOut>
@@ -567,14 +565,15 @@ public:
         }
       }
 
+      // Second cone is the XY plane, compute distance to plane
       if (fETheta >= kPi / 2 - halfAngTolerance && fETheta <= kPi / 2 + halfAngTolerance) {
         distThetaCone1 = firstRoot;
         distThetaCone2 = inf;
         vecCore__MaskedAssignFunc(distThetaCone2, (dir.z() < Real_v(0.)), Real_v(-1.) * point.z() / dir.z());
         Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
         Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-        intsect2 = ((d22 >= 0) && (distThetaCone2 != kInfLength) && (Abs(zOfIntSecPtCone2) < kHalfTolerance) &&
-                    !(dir.z() == Real_v(0.)));
+        intsect2 =
+            ((distThetaCone2 != kInfLength) && (Abs(zOfIntSecPtCone2) < kHalfTolerance) && !(dir.z() == Real_v(0.)));
         intsect1 = ((d2 >= 0) && (distThetaCone1 != kInfLength) && (Abs(zOfIntSecPtCone1) < kHalfTolerance) &&
                     !(dir.z() == Real_v(0.)));
       }
@@ -634,6 +633,7 @@ public:
       }
     }
 
+    // First cone is the XY plane, compute distance to plane
     if (fSTheta >= kPi / 2 - halfAngTolerance && fSTheta <= kPi / 2 + halfAngTolerance) {
       distThetaCone2 = secondRoot;
       distThetaCone1 = kInfLength;
@@ -642,8 +642,8 @@ public:
 
       Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
 
-      intsect1 = ((d2 >= 0) && (distThetaCone1 != kInfLength) && (Abs(zOfIntSecPtCone1) < kHalfTolerance) &&
-                  (dir.z() != Real_v(0.)));
+      intsect1 =
+          ((distThetaCone1 != kInfLength) && (Abs(zOfIntSecPtCone1) < kHalfTolerance) && (dir.z() != Real_v(0.)));
       intsect2 = ((d22 >= 0) && (distThetaCone2 != kInfLength) && (Abs(zOfIntSecPtCone2) < kHalfTolerance) &&
                   (dir.z() != Real_v(0.)));
     }

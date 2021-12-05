@@ -19,6 +19,7 @@ using vecgeom::kPi;
 template <class Polyhedra_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestPolyhedra()
 {
+  Precision tolerance = vecgeom::kTolerance;
 
   Precision RMINVec[8];
   RMINVec[0] = 30;
@@ -145,13 +146,17 @@ bool TestPolyhedra()
   diry = Vec_t(0, 1, 0);
   dirz = Vec_t(0, 0, 1);
 
-  // CalculateExtent
+  // Check Extent and cached BBox
   Vec_t minExtent, maxExtent;
+  Vec_t minBBox, maxBBox;
   MyPGon->Extent(minExtent, maxExtent);
+  MyPGon->GetUnplacedVolume()->GetBBox(minBBox, maxBBox);
   std::cout << "polyhedra Extent():  min=" << minExtent << " max=" << maxExtent << std::endl;
   // In VecGeom the extent is minimal
   assert(ApproxEqual(minExtent, Vec_t(0, 0, -30)));
   assert(ApproxEqual(maxExtent, Vec_t(80. / cos(halfdphi), 40. * sqrt(2.) / cos(halfdphi), 40)));
+  assert(ApproxEqual(minExtent, minBBox));
+  assert(ApproxEqual(maxExtent, maxBBox));
 
   // Check Inside
   std::cout << " EInside values:  kInside=" << vecgeom::EInside::kInside << ", kSurface=" << vecgeom::EInside::kSurface
@@ -174,8 +179,35 @@ bool TestPolyhedra()
   assert(MyPGon2->Inside(p7) == vecgeom::EInside::kInside);
   assert(MyPGon2->Inside(p8) == vecgeom::EInside::kSurface);
 
+  // Check that Inside and Contains agree for points around phi tolerance.
+  {
+    Vec_t pPhiInside(20 + tolerance, 20, 5);
+    std::cout << " MyPGon->Contains(" << pPhiInside << ") = " << MyPGon->Contains(pPhiInside) << "\n";
+    std::cout << " MyPGon->Inside(" << pPhiInside << ") = " << MyPGon->Inside(pPhiInside) << "\n";
+
+    assert(MyPGon->Contains(pPhiInside));
+    assert(MyPGon->Inside(pPhiInside) == vecgeom::EInside::kInside);
+  }
+
+  {
+    Vec_t pPhiSurface(20, 20, 5);
+    std::cout << " MyPGon->Contains(" << pPhiSurface << ") = " << MyPGon->Contains(pPhiSurface) << "\n";
+    std::cout << " MyPGon->Inside(" << pPhiSurface << ") = " << MyPGon->Inside(pPhiSurface) << "\n";
+
+    assert(!MyPGon->Contains(pPhiSurface));
+    assert(MyPGon->Inside(pPhiSurface) == vecgeom::EInside::kSurface);
+  }
+
+  {
+    Vec_t pPhiOutside(20 - tolerance, 20, 5);
+    std::cout << " MyPGon->Contains(" << pPhiOutside << ") = " << MyPGon->Contains(pPhiOutside) << "\n";
+    std::cout << " MyPGon->Inside(" << pPhiOutside << ") = " << MyPGon->Inside(pPhiOutside) << "\n";
+
+    assert(!MyPGon->Contains(pPhiOutside));
+    assert(MyPGon->Inside(pPhiOutside) == vecgeom::EInside::kOutside);
+  }
+
   // Check DistanceToIn
-  Precision tolerance = vecgeom::kTolerance;
   assert(std::fabs((MyPGon->DistanceToIn(p1, dirx))) < tolerance);
   assert(std::fabs((MyPGon->DistanceToIn(p1, -diry))) < tolerance);
   // Point on top endcap moving horizontally: either enter at 0 or not enter at all

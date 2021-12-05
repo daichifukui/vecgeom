@@ -112,6 +112,7 @@ Array<Type>::Array(Type *data, int initSize) : fData(data), fSize(initSize), fAl
 }
 
 template <typename Type>
+VECCORE_ATT_HOST_DEVICE
 Array<Type>::~Array()
 {
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
@@ -120,6 +121,7 @@ Array<Type>::~Array()
 }
 
 template <typename Type>
+VECCORE_ATT_HOST_DEVICE
 void Array<Type>::Allocate(const unsigned initSize)
 {
   Deallocate();
@@ -132,6 +134,7 @@ void Array<Type>::Allocate(const unsigned initSize)
 }
 
 template <typename Type>
+VECCORE_ATT_HOST_DEVICE
 void Array<Type>::Deallocate()
 {
   if (fAllocated) {

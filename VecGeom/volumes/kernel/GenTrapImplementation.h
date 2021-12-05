@@ -228,10 +228,10 @@ vecCore::Mask_v<Real_v> GenTrapImplementation::IsInTopOrBottomPolygon(UnplacedSt
     cross -= (pointy - cornerY) * deltaX;
     degenerate =
         degenerate && (deltaX < Real_v(MakePlusTolerant<true>(0.))) && (deltaY < Real_v(MakePlusTolerant<true>(0.)));
-    completelyoutside = completelyoutside || (cross < Real_v(MakeMinusTolerant<true>(0.)));
+    completelyoutside = completelyoutside || (cross < Real_v(MakeMinusTolerantCrossProduct<true,Real_v>(0., Abs(deltaX) + Abs(deltaY))));
     // if (vecCore::EarlyReturnAllowed()) {
     if (vecCore::MaskFull(completelyoutside)) {
-      return Bool_v(false);
+      return Bool_v(false); 
     }
     // }
   }
@@ -249,8 +249,8 @@ void GenTrapImplementation::GenericKernelForContainsAndInside(UnplacedStruct_t c
                                                               vecCore::Mask_v<Real_v> &completelyoutside)
 {
 
-  using Bool_v                    = vecCore::Mask_v<Real_v>;
-  constexpr Precision tolerancesq = 10000. * kTolerance * kTolerance;
+  using Bool_v                        = vecCore::Mask_v<Real_v>;
+  VECGEOM_CONST Precision tolerancesq = 10000. * kTolerance * kTolerance;
   // Local point has to be translated in the bbox local frame.
   Vector3D<Real_v> halfsize(unplaced.fBBdimensions[0], unplaced.fBBdimensions[1], unplaced.fBBdimensions[2]);
   BoxImplementation::GenericKernelForContainsAndInside<Real_v, ForInside>(halfsize, point - unplaced.fBBorigin,

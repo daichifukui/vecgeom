@@ -1,2 +1,3 @@
 version=4
-https://gitlab.cern.ch/VecGeom/VecGeom/tags?sort=updated_desc archive/v?@ANY_VERSION@/.*@ARCHIVE_EXT@
+opts="dversionmangle=s%\+dfsg\d*$%%,repacksuffix=+dfsg" \
+    https://gitlab.cern.ch/VecGeom/VecGeom/tags?sort=updated_desc archive/v?@ANY_VERSION@/.*@ARCHIVE_EXT@

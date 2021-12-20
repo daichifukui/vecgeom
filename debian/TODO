@@ -1,0 +1,5 @@
+* copyright (e.g. cmake files)
+* dfsg repack due to jenkins/html-eclair.py
+* -> remove other stuff like doc/shapes_conventions.ppt
+* autopkgtest with TEST_EXECUTABLES_CORE, TEST_EXECUTABLES_SHAPES, TEST_EXECUTABLES_SHAPETESTER
+* fix Embree

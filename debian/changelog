@@ -1,5 +1,5 @@
-vecgeom (1.1.18-1) UNRELEASED; urgency=medium
+vecgeom (1.1.18+dfsg-1) unstable; urgency=medium
 
   * Initial release (Closes: #988526)
 
- -- Stephan Lachnit <stephanlachnit@debian.org>  Sun, 05 Dec 2021 21:31:56 +0100
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Mon, 20 Dec 2021 22:54:19 +0100

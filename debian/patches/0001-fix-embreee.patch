@@ -1,7 +1,7 @@
 Description: fix Embree support
 Author: Stephan Lachnit <stephanlachnit@debian.org>
-Forwarded: no
-Last-Update: 2021-12-20
+Forwarded: https://gitlab.cern.ch/VecGeom/VecGeom/-/merge_requests/876
+Last-Update: 2022-02-25
 
 --- a/VecGeom/base/Config.h.in
 +++ b/VecGeom/base/Config.h.in

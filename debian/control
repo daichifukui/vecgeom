@@ -19,7 +19,7 @@ Homepage: https://gitlab.cern.ch/VecGeom/VecGeom
 Package: vecgeom-dev
 Section: libdevel
 Architecture: any
-Multi-Arch: same
+Multi-Arch: no
 Depends:
  ${misc:Depends},
  veccore-dev,

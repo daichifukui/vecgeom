@@ -1,3 +1,9 @@
+vecgeom (1.1.18+dfsg-2) unstable; urgency=medium
+
+  * Fix not compiling on anything except i386 and amd64
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Fri, 25 Feb 2022 15:47:56 +0100
+
 vecgeom (1.1.18+dfsg-1) unstable; urgency=medium
 
   * Initial release (Closes: #988526)

@@ -46,6 +46,14 @@ public:
   VECCORE_ATT_HOST_DEVICE
   Vector3D<Precision> Size() const { return fMax - fMin; }
 
+  /** Returns the surface area of the box. */
+  VECCORE_ATT_HOST_DEVICE
+  Precision SurfaceArea() const
+  {
+    const auto extent = Size();
+    return 2. * (extent[0]*extent[1] + extent[1]*extent[2] + extent[2]*extent[0]);
+  }
+
   /** Expand AABB. @param s Amount by which to expand in each direction. */
   VECCORE_ATT_HOST_DEVICE
   void Expand(Precision s)
@@ -59,7 +67,7 @@ public:
   VECCORE_ATT_HOST_DEVICE
   bool Contains(Vector3D<Precision> p) const
   {
-    return p[0] >= fMin[0] && p[0] < fMax[0] && p[1] >= fMin[1] && p[1] < fMax[1] && p[2] >= fMin[2] && p[2] < fMax[2];
+    return p[0] >= fMin[0] && p[0] <= fMax[0] && p[1] >= fMin[1] && p[1] <= fMax[1] && p[2] >= fMin[2] && p[2] <= fMax[2];
   }
 
   /**

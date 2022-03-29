@@ -1,13 +1,10 @@
 # - Setup the project
-cmake_minimum_required(VERSION 3.8...3.19)
-if(${CMAKE_VERSION} VERSION_LESS 3.12)
-  cmake_policy(VERSION ${CMAKE_MAJOR_VERSION}.${CMAKE_MINOR_VERSION})
-endif()
+cmake_minimum_required(VERSION 3.12...3.22)
 
 include(cmake/modules/RecordCmdLine.cmake)
 include(ExternalProject)
 
-project(VecGeom VERSION 1.1.18)
+project(VecGeom VERSION 1.1.19 LANGUAGES C CXX)
 
 ################################################################################
 # - Core CMake settings
@@ -125,6 +122,15 @@ endif()
 
 # - Core
 option(BUILTIN_VECCORE "Build VecCore and its dependencies from source" OFF)
+# Check/Store an internal variable to check if we switch between builtin/external
+# - If we switch from builtin -> external, then we must reset VecCore_DIR later.
+# State might have changed...
+if(NOT (__BUILTIN_VECCORE_LAST STREQUAL BUILTIN_VECCORE))
+  if(NOT BUILTIN_VECCORE)
+    set(__BUILTIN_VECCORE_DISABLED ON)
+  endif()
+endif()
+set(__BUILTIN_VECCORE_LAST ${BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
 
 # - Precision
 option(SINGLE_PRECISION "Use single precision throughout the package" OFF)
@@ -133,20 +139,11 @@ if (SINGLE_PRECISION)
   set(VECGEOM_FLOAT_PRECISION ON)
 endif()
 
-option(CUDA "Enable compilation for CUDA." OFF)
-cmake_dependent_option(CUDA_VOLUME_SPECIALIZATION "Use specialized volumes for CUDA." OFF "CUDA" OFF)
-cmake_dependent_option(CUDA_SEPARABLE_COMPILATION "Compile CUDA objects with separable compilation enabled." ON "CUDA" OFF)
-cmake_dependent_option(CUDA_USE_STATIC_CUDA_RUNTIME "Use the static version of the CUDA runtime library if available" OFF "CUDA" OFF)
+option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
+cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION "Use specialized volumes for CUDA." OFF "VECGEOM_ENABLE_CUDA" OFF)
 
-if(CUDA)
-  set(VECGEOM_ENABLE_CUDA ON)
-  if(CUDA_VOLUME_SPECIALIZATION)
-    set(VECGEOM_CUDA_VOLUME_SPECIALIZATION ON)
-  endif()
-
-  set(CUDA_ARCH 30 CACHE STRING "CUDA device architecture.")
-  set(CUDA_ARCH "-arch=sm_${CUDA_ARCH}")
-
+if(VECGEOM_ENABLE_CUDA)
+  enable_language(CUDA)
   set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
 endif()
 
@@ -181,9 +178,8 @@ if(USE_INDEXEDNAVSTATES)
 endif()
 
 option(USE_NAVINDEX "Use navigation index table and states" OFF)
-if(CUDA)
-  ### CUDA=ON requires NAVINDEX
-  message(STATUS CUDA=ON implies USE_NAVINDEX=ON)
+if(NOT USE_NAVINDEX AND VECGEOM_ENABLE_CUDA)
+  message(STATUS "CUDA=ON implies USE_NAVINDEX=ON")
   set(USE_NAVINDEX ON)
 endif()
 if(USE_NAVINDEX)
@@ -251,26 +247,19 @@ endif()
 # Minimum version of VecCore we need.
 set(VecCore_VERSION "0.8.0")
 
-# Let's see if we can find VecCore
-if(NOT BUILTIN_VECCORE)
-  # Find VecCore with selected components turned on (CUDA and backend)
-  find_package(VecCore ${VecCore_VERSION} QUIET COMPONENTS ${VecCore_COMPONENTS})
-  if(NOT VecCore_FOUND)
-    # This is forced because otherwise re-cmake will setup non-builtin VecCore
-    set(BUILTIN_VECCORE ON CACHE BOOL "Build VecCore and its dependencies from source" FORCE)
-  endif()
-endif()
-
-# Have to recheck because the above may re-set the variable
+# Enable/Disable build/use of builtin veccore
 if(BUILTIN_VECCORE)
   include(BuiltinVecCore)
+elseif(__BUILTIN_VECCORE_DISABLED)
+  # Unset VecCore_DIR if it points inside our build directory
+  string(FIND "${VecCore_DIR}" "${PROJECT_BINARY_DIR}" __vcd_is_builtin)
+  if(__vcd_is_builtin EQUAL 0)
+    unset(VecCore_DIR CACHE)
+  endif()
 endif()
 
 # Find VecCore with selected components turned on (CUDA and backend)
 find_package(VecCore ${VecCore_VERSION} REQUIRED COMPONENTS ${VecCore_COMPONENTS})
-
-# Should no longer need this as VecCore provides usage requirements
-#include_directories(${VecCore_INCLUDE_DIRS})
 set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} VecCore::VecCore)
 
 ################################################################################
@@ -381,71 +370,52 @@ endif()
 message(STATUS "Compiling for ${_arch_up} SIMD architecture")
 
 ################################################################################
-# - CUDA compiler flags
-if(FAST_MATH)
-  set(NVCC_FAST_MATH "-use_fast_math")
-endif()
-
-if(CMAKE_BUILD_TYPE MATCHES RelWithDebInfo)
-  set(VECGEOM_NVCC_COMPILATION_FLAGS -g -lineinfo ${VECGEOM_NVCC_COMPILATION_FLAGS})
-endif()
-if(CMAKE_BUILD_TYPE MATCHES MinSizeRel)
-  set(VECGEOM_NVCC_COMPILATION_FLAGS ${NVCC_FAST_MATH} ${VECGEOM_NVCC_COMPILATION_FLAGS})
-endif()
-
+# - Configure CUDA
 if(VECGEOM_ENABLE_CUDA)
+  set(CMAKE_CUDA_SEPARABLE_COMPILATION ON)
+
+  # Pre CMake 3.18, we have to manually manage architecture flags, and can only
+  # really support Nvidia compiler. Don't handle any other case
+  if(CMAKE_VERSION VERSION_LESS "3.18" AND CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
+    # Take default using FindCUDA, likely a cleaner way with try_compile
+    find_package(CUDA REQUIRED)
+    cuda_select_nvcc_arch_flags(_DEFAULT_CUDA_ARCH_FLAGS Auto)
+    string(REGEX MATCH "[0-9][0-9]" _DEFAULT_CUDA_ARCH ${_DEFAULT_CUDA_ARCH_FLAGS})
+    
+    # Duplicate as far as possible CMake >= 3.18 behaviour
+    # NB: does *not* support -real or -virtual extensions
+    set(CMAKE_CUDA_ARCHITECTURES ${_DEFAULT_CUDA_ARCH} CACHE STRING "List of CUDA Architectures")
+    string(REPLACE " " ";" CMAKE_CUDA_ARCHITECTURES "${CMAKE_CUDA_ARCHITECTURES}")
+    list(FILTER CMAKE_CUDA_ARCHITECTURES EXCLUDE REGEX "^ *$")
+
+    # Only apply flags in "NOT non-empty false" case
+    if(CMAKE_CUDA_ARCHITECTURES)
+      foreach(_arch ${CMAKE_CUDA_ARCHITECTURES})
+        if(_arch MATCHES "(real|virtual)$")
+          message(FATAL_ERROR "real/virtual keyword specifier in CMAKE_CUDA_ARCHITECTURES (argument '${_arch}') requires CMake 3.18 or newer")
+        endif()
+        # Should be equivalent to old VecGeom behaviour of "-arch=sm_${CUDA_ARCH}", but allowing multiple arches
+        string(APPEND CMAKE_CUDA_FLAGS " --generate-code=code=[sm_${_arch},compute_${_arch}],arch=compute_${_arch}")
+      endforeach()
+    endif()
+  endif()
+
+  string(APPEND CMAKE_CUDA_FLAGS_DEBUG " -G")
+  string(APPEND CMAKE_CUDA_FLAGS_RELWITHDEBINFO " -line-info")
+
+  if(FAST_MATH)
+    string(APPEND CMAKE_CUDA_FLAGS " --use_fast_math")
+  endif()
+
   if(NOT DEFINED CMAKE_CUDA_STANDARD)
     set(CMAKE_CUDA_STANDARD ${CMAKE_CXX_STANDARD})
-  endif()
-  set(VECGEOM_NVCC_COMPILATION_FLAGS ${VECGEOM_NVCC_COMPILATION_FLAGS}
-    -std=c++${CMAKE_CUDA_STANDARD}
-    -Xcompiler -Wno-unused-function
-    -Xcudafe "--diag_suppress=code_is_unreachable"
-    -Xcudafe "--diag_suppress=initialization_not_reachable")
-
-  if(NOT NO_SPECIALIZATION)
-    set(VECGEOM_NVCC_COMPILATION_FLAGS ${VECGEOM_NVCC_COMPILATION_FLAGS}
-      -Xptxas --disable-optimizer-constants)
+    set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+    set(CMAKE_CUDA_EXTENSIONS OFF)
   endif()
 
-  set(VECGEOM_NVCC_CONFIGS
-    DEBUG -g -G -O0
-    RELEASE  -O3 ${NVCC_FAST_MATH}
-    RELWITHDEBINFO -g -lineinfo -O3 ${NVCC_FAST_MATH}
-    MINSIZEREL ${NVCC_FAST_MATH})
-
-  # FindCUDA.mk generate cmake file for each .o file using
-  # the cmake command:
-  #   file(GENERATE
-  #      OUTPUT "${custom_target_script}"
-  #      INPUT "${custom_target_script_pregen}"
-  #      )
-  # However this fails to register the output as a 'BYPRODUCTS'
-  # and thus, since the .o file depends on it, trigger the CMP0058
-  # warning (when using Ninja).
-  # Using a add_custom_target/command does not work there as
-  # neither the OUTPUT not the BYPRODUCTS parameter supports
-  # generator expression (and ${custom_target_script} is a
-  # generator expression depending on the configuration type).
-  # Consequently there is no (known to the author) way of
-  # correctly adding the correct information at the moment.
-  # So let's just use the old policy (even-though it is
-  # deprecated ... )
-  # Note: this is a feature introduced in CMake 3.6 to
-  # support  generator expressions in CUDA_NVCC_FLAGS
-  # and since we imported that version's FindCUDA.cmake
-  # it applies to all cmake that support CMP0058.
-  if(NOT (CMAKE_VERSION LESS 3.3))
-    cmake_policy(SET CMP0058 OLD)
+  if(NOT VECGEOM_NO_SPECIALIZATION)
+    string(APPEND CMAKE_CUDA_FLAGS " -Xptxas --disable-optimizer-constants")
   endif()
-
-  # Even-though VecCore (if enabled) has already enabled CUDA, if we do not do it a second time,
-  # the compilation flags are incorrectly set.  The symptoms is that cuda_add_library for vecgeomcuda
-  # misinterpret the ${VECGEOM_NVCC_CONFIGS} flag and rather than splitting in configurations, pass it as is
-  # to the NVCC command line ...
-  find_package(CUDA REQUIRED)
-
-  set(CUDA_NVCC_FLAGS ${CUDA_NVCC_FLAGS} ${VECGEOM_NVCC_COMPILATION_FLAGS})
 endif()
 
 ### Set CXXFLAGS early, so that VECGEOM_GEANT4 and VECGEOM_ROOT are already defined when compiling benchmarks, or it breaks
@@ -460,21 +430,10 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${_build_type}} ${VECG
 # via -DCMAKE_CXX_FLAGS or CXXFLAGS environment variable.
 string(REPLACE ";" " " CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 
-message(STATUS "Compiling with C++ flags: ${CMAKE_CXX_FLAGS}")
-if(VECGEOM_ENABLE_CUDA)
-  message(STATUS "Compiling with NVCC flags: ${CUDA_NVCC_FLAGS}")
-endif()
-
 if(VECGEOM_ROOT)
   # ROOT install may be relying on ROOTSYS
   list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
-  find_package(ROOT REQUIRED COMPONENTS Geom Graf3d)
-
-  #---setup ROOT include + lib dirs
-  include_directories(AFTER SYSTEM ${ROOT_INCLUDE_DIRS})
-  link_directories(${ROOT_LIBRARY_DIR})
-  set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} ${ROOT_LIBRARIES})
-  set(VECGEOM_EXTERNAL_INCLUDES "${VECGEOM_EXTERNAL_INCLUDES};${ROOT_INCLUDE_DIRS}")
+  find_package(ROOT REQUIRED COMPONENTS Core Geom Graf3d Tree)
 endif()
 
 # Intel Embree
@@ -655,18 +614,16 @@ if(VECGEOM_ENABLE_CUDA)
 
   list(APPEND VECGEOM_CPPONLY_SRCS
     source/CudaManager.cpp
-    source/backend/cuda/Interface.cpp)
+    )
 
-  # some CUDA kernel code in "userspace" and test
+  # Pure CUDA source files, which will be compiled together with the ones generated
+  # from the dual-use .cpp files
   set(VECGEOM_CUDA_SRCS
     source/BVHManager.cu
     source/CudaManager.cu
     source/CudaGlobalSymbols.cu
-    # ?? Test code get compiled into vecgeomcuda ??
-    test/cuda/BVHTest.cu
-    test/cuda/GeometryTest.cu
-    test/cuda/MapTest.cu
-    test/cuda/MapTestClass.cu)
+    source/backend/cuda/Interface.cpp
+    )
 
   # Filter file prefixes that won't be compiled for CUDA
   set(NOT_FOR_CUDA
@@ -738,66 +695,105 @@ target_compile_features(vecgeom PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 
 # Add compile options that vecgeom clients must compile their code using Vecgeom
 # with.
-# NB: We've already added them to CMAKE_CXX_FLAGS above, as they have to be in
-# CMAKE_CXX_FLAGS for the current CUDA build... This means we get some duplication
-# of flags on the command line, but this should not have side effects for the
-# flags that can be used.
-set(__VECGEOM_COMPILE_OPTIONS "${VECGEOM_COMPILATION_FLAGS}")
+# 1. We've already added them to CMAKE_CXX_FLAGS above, as they have to be in
+#    CMAKE_CXX_FLAGS for the current CUDA build... This means we get some duplication
+#    of flags on the command line, but this should not have side effects for the
+#    flags that can be used.
+# 2. We have to use slightly awkward genexs when CUDA is enabled because VecGeom's
+#    CUDA library links to the C++ version. Thus its compile options are used by
+#    nvcc and may be unknown to it. CUDA 11 and newer support the -forward-unknown-to-host-compiler
+#    argument which CMake will apply automatically. CUDA 10 requires explicit forwarding
+#    of flags using -Xcompiler=. This argument is also supported by newer CUDA,
+#    so we use this form until VecGeom explicitly requires CUDA 11 as the minimum. 
+string(STRIP "${VECGEOM_COMPILATION_FLAGS}" __VECGEOM_COMPILE_OPTIONS)
 separate_arguments(__VECGEOM_COMPILE_OPTIONS)
-target_compile_options(vecgeom PUBLIC ${__VECGEOM_COMPILE_OPTIONS})
+target_compile_options(vecgeom PUBLIC $<$<COMPILE_LANGUAGE:CXX>:${__VECGEOM_COMPILE_OPTIONS}>)
+if(VECGEOM_ENABLE_CUDA)
+  string(REPLACE ";" "," __VECGEOM_CUDA_COMPILE_OPTIONS "${__VECGEOM_COMPILE_OPTIONS}")
+  target_compile_options(vecgeom PUBLIC $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=${__VECGEOM_CUDA_COMPILE_OPTIONS}>)
+endif()
 
 target_include_directories(vecgeom PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
   $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(vecgeom
-  PUBLIC ${VECGEOM_LIBRARIES} ${VECGEOM_LIBRARIES_EXTERNAL}
+  PUBLIC ${VECGEOM_LIBRARIES_EXTERNAL}
   PRIVATE ${CMAKE_DL_LIBS})
 
 if(VGM)
   add_dependencies(vecgeom VGM)
 endif()
 
-set(VECGEOM_LIBRARIES ${VECGEOM_LIBRARIES} vecgeom)
-
-if(GDML)
-  set(VECGEOM_LIBRARIES ${VECGEOM_LIBRARIES} vgdml)
-endif()
-
 # build the CUDA version of the library
 if(VECGEOM_ENABLE_CUDA)
-  # This is a hack to force the project include dirs as the first in
-  # the list passed to nvcc. Due to FindCUDA not respecting CMAKE_INCLUDE_DIRECTORIES_PROJECT_BEFORE
-  # Will disappear once migration to native CMake CUDA support is done.
-  cuda_include_directories("${PROJECT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}")
+  # 1. OBJECT library to perform the actual (separable) compilation once
+  #    PIC so it can go into a shared lib
+  add_library(vecgeomcuda_obj OBJECT ${VECGEOM_CUDA_SRCS})
+  set_target_properties(vecgeomcuda_obj
+    PROPERTIES
+      POSITION_INDEPENDENT_CODE ON
+      CUDA_SEPARABLE_COMPILATION ON)
 
-  cuda_add_library(vecgeomcuda ${VECGEOM_CUDA_SRCS} SHARED
-    OPTIONS ${CUDA_ARCH}
-    # For debug information we might need
-    #    -O0 -g -G -lineinfo
-    ${VECGEOM_NVCC_CONFIGS})
+  # 2. STATIC library composed of the object library objects
+  #    This is the library that consumers should link to unless they
+  #    have to use shared libs and know what they are doing
+  add_library(vecgeomcuda_static STATIC $<TARGET_OBJECTS:vecgeomcuda_obj>)
 
-  target_link_libraries(vecgeomcuda ${VECGEOM_LIBRARIES})
-  set(VECGEOM_LIBRARIES ${VECGEOM_LIBRARIES} vecgeomcuda)
+  # 3. SHARED library composed of the object library objects
+  #    This is the same library as produced by the old, hacked, FindCUDA module
+  #    It is:
+  #    - Linked to the CUDA Shared runtime (so clients must also use this)
+  #    - Internally device linked so that non-CUDA consumers can, in principle,
+  #      link to this without needing to device-compile
+  #    - CUDA consumers (i.e. use __device__ code from VecGeom) can still link
+  #      to this library but must add `vecgeomcuda_static` to any device link step
+  #      for example:
+  #
+  #      ```cmake
+  #      add_library(MyLib MyLib.cu)
+  #      target_link_libraries(MyLib vecgeomcuda)
+  #      target_link_options(MyLib $<DEVICE_LINK:vecgeomcuda_static>)
+  #      ```
+  #
+  #      It is the consumer's responsibility to hide or forward any device linking
+  #      requirements. This is the case if `MyLib` exposes device code.
+  add_library(vecgeomcuda SHARED $<TARGET_OBJECTS:vecgeomcuda_obj>)
+  set_target_properties(vecgeomcuda
+    PROPERTIES
+      CUDA_RESOLVE_DEVICE_SYMBOLS ON
+      CUDA_RUNTIME_LIBRARY Shared)
 
-  # build the CUDA user-code library
-  cuda_add_library(cudauserlib userexamples/src/TestNavigationStatePool.cu SHARED
-    OPTIONS ${CUDA_ARCH})
+  # Apply usage requirements to OBJECT, STATIC, SHARED targets
+  # Required so that OBJECT library compiles correctly and that STATIC/SHARED
+  # forward Usage Requirements to their consumers. Can be simplified from CMake 3.21
+  # with support for linking OBJECT libraries.
+  foreach(__vg_cuda_target vecgeomcuda_obj vecgeomcuda_static vecgeomcuda)
+    target_include_directories(${__vg_cuda_target}
+      PUBLIC
+        $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+    target_link_libraries(${__vg_cuda_target} PUBLIC VecCore::VecCore vecgeom)
 
-  # Note: the repeat below is due the author of  cuda_add_library_depend
-  # not knowing how to automatically go from the target to the real
-  # file in add_custom_command
-  cuda_add_library_depend(cudauserlib vecgeomcuda_static libvecgeomcuda_static.a)
-  target_link_libraries(cudauserlib ${VECGEOM_LIBRARIES})
-  set(USERKERNELLIB cudauserlib)
+    if(VECGEOM_BENCHMARK AND VECGEOM_ROOT)
+      # Benchmark stuff needs TVersionCheck
+      target_link_libraries(${__vg_cuda_target} PUBLIC ROOT::Core)
+    endif()
+
+    # - Suppress stack size warnings from a couple of functions
+    # NB: currently identified as needed at device link step, but this only works on 
+    # CMake 3.18 and newer (target_link_options 3.13, DEVICE_LINK from 3.18)
+    # TODO: find workaround for earlier versions
+    # TODO: Check at CUDA compilation step
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.18.0)
+      target_link_options(${__vg_cuda_target} PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
+    endif()
+  endforeach()
 endif()
 
-# Make sure we build VecCore before building VecGeom
-if(BUILTIN_VECCORE)
-  add_dependencies(vecgeom VecCore)
-  if(VECGEOM_ENABLE_CUDA)
-    add_dependencies(vecgeomcuda VecCore)
-  endif()
+if(VECGEOM_ROOT)
+  target_link_libraries(vecgeom PUBLIC ROOT::Graf3d ROOT::Tree ROOT::Geom)
 endif()
 
 # build the libraries for GDML persistency
@@ -823,8 +819,7 @@ install(FILES ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h
 install(TARGETS vecgeom EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 if(VECGEOM_ENABLE_CUDA)
-  install(TARGETS vecgeomcuda EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-  install(TARGETS vecgeomcuda_static EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+  install(TARGETS vecgeomcuda vecgeomcuda_static EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 
 # CMake support files
@@ -840,10 +835,11 @@ write_basic_package_version_file(VecGeomConfigVersion.cmake COMPATIBILITY AnyNew
 
 # Build
 set(CONF_INCLUDE_DIR "${PROJECT_SOURCE_DIR}")
+set(PATH_VARS_ARG PATH_VARS CONF_INCLUDE_DIR)
 
 if(BUILTIN_VECCORE)
   set(VECCORE_PREFIX "${VecCore_ROOTDIR}")
-  set(PATH_VARS_ARG PATH_VARS VECCORE_PREFIX)
+  list(APPEND PATH_VARS_ARG VECCORE_PREFIX)
 endif()
 
 configure_package_config_file(VecGeomConfig.cmake.in
@@ -854,11 +850,12 @@ configure_package_config_file(VecGeomConfig.cmake.in
 export(EXPORT VecGeomTargets NAMESPACE VecGeom::)
 
 # Installation
-set(CONF_INCLUDE_DIR "\${THIS_DIR}/${INSTALL_INCLUDE_DIR_RELATIVE}")
+set(CONF_INCLUDE_DIR "${CMAKE_INSTALL_INCLUDEDIR}")
+set(PATH_VARS_ARG PATH_VARS CONF_INCLUDE_DIR)
 
 if(BUILTIN_VECCORE)
   set(VECCORE_PREFIX "${CMAKE_INSTALL_PREFIX}")
-  set(PATH_VARS_ARG PATH_VARS VECCORE_PREFIX)
+  list(APPEND PATH_VARS_ARG VECCORE_PREFIX)
 endif()
 
 configure_package_config_file(VecGeomConfig.cmake.in
@@ -870,6 +867,7 @@ configure_package_config_file(VecGeomConfig.cmake.in
 install(FILES "${PROJECT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/VecGeomConfig.cmake"
   "${PROJECT_BINARY_DIR}/VecGeomConfigVersion.cmake"
   DESTINATION "${CMAKE_INSTALL_CMAKEDIR}/VecGeom" COMPONENT dev)
+
 install(EXPORT VecGeomTargets
   NAMESPACE VecGeom::
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VecGeom")

@@ -45,9 +45,9 @@ public:
   virtual int MemorySize() const override { return sizeof(*this); }
 
   VECCORE_ATT_HOST_DEVICE
-  virtual void PrintType() const override { printf("PlacedAssembly"); }
+  virtual void PrintType() const override;
 
-  virtual void PrintType(std::ostream &s) const override { s << "PlacedAssembly"; }
+  virtual void PrintType(std::ostream &s) const override;
 
   virtual void PrintImplementationType(std::ostream &) const override
   {
@@ -179,11 +179,6 @@ public:
     throw std::runtime_error("unimplemented function called");
   }
 
-  virtual void SafetyToInMinimize(SOA3D<Precision> const & /*position*/, Precision *const /*safeties*/) const override
-  {
-    throw std::runtime_error("unimplemented function called");
-  }
-
   // the SIMD vector interfaces (not implemented)
   virtual Real_v DistanceToInVec(Vector3D<Real_v> const & /*position*/, Vector3D<Real_v> const & /*direction*/,
                                  Real_v const /*step_max*/ = kInfLength) const override
@@ -267,6 +262,8 @@ public:
   // if this function returns true it modifies the navigation state to point to the first non-assembly volume
   // the point is contained in
   // this function is not part of the generic UnplacedVolume interface but we could consider doing so
+  // N.B To work correctly, the input state must be initialized to point to the parent volume of this placed assembly
+  //     otherwise the Push/Pop cannot work correctly since they do not match a valid navigation state
   VECCORE_ATT_HOST_DEVICE
   bool Contains(Vector3D<Precision> const &p, Vector3D<Precision> &lp, NavigationState &state) const
   {

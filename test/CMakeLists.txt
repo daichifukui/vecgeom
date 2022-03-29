@@ -2,13 +2,12 @@
 ## TESTING
 ################################################################################
 # Helper Macros/Functions
+
 macro(build_executables EXECUTABLES)
   foreach(EXECUTABLE ${EXECUTABLES})
     get_filename_component(TARGET_NAME ${EXECUTABLE} NAME_WE)
     add_executable(${TARGET_NAME} ${EXECUTABLE})
-    # Link to CMAKE_DL_LIBS needed for globalbenchmarks/NavigationKernelBenchmarker.cpp
-    # - No cost to link to others.
-    target_link_libraries(${TARGET_NAME} ${VECGEOM_LIBRARIES} ${USERKERNELLIB} ${CMAKE_DL_LIBS})
+    target_link_libraries(${TARGET_NAME} PUBLIC $<IF:$<BOOL:${VECGEOM_ENABLE_CUDA}>,vecgeomcuda_static,vecgeom>)
   endforeach()
 endmacro()
 
@@ -58,8 +57,6 @@ endif()
 # - Dedicated Benchmark tests
 if(VECGEOM_BENCHMARK)
   add_subdirectory(benchmark)
-  build_executables("${TEST_EXECUTABLES_BENCHMARK}")
-  add_to_ctest("${CTESTS_BENCHMARK}")
 endif()
 
 ################################################################################
@@ -118,7 +115,6 @@ add_to_ctest("${TEST_EXECUTABLES_CORE}")
 # - ROOT Tests
 if(VECGEOM_ROOT)
   set(TEST_EXECUTABLES_ROOT
-    core/TestNavigationStatePool.cpp
     core/BoxBoxIntersectionTest.cpp
     core/SplittedABBox.cpp
     core/TestRegions.cpp
@@ -152,6 +148,12 @@ if(VECGEOM_ROOT)
   if(VECGEOM_EMBREE)
     list(APPEND TEST_EXECUTABLES_ROOT core/EmbreeManagerTest.cpp)
   endif()
+
+  add_executable(TestNavigationStatePool
+    core/TestNavigationStatePool.cpp
+    $<$<BOOL:VECGEOM_ENABLE_CUDA>:core/TestNavigationStatePool.cu>)
+  target_link_libraries(TestNavigationStatePool PRIVATE $<IF:$<BOOL:${VECGEOM_ENABLE_CUDA}>,vecgeomcuda_static,vecgeom>)
+  add_test(NAME TestNavigationStatePool COMMAND TestNavigationStatePool)
 
   # - separate list for ROOT UNIT tests
   set(TEST_UNITTESTEXECUTABLES_ROOT
@@ -248,17 +250,23 @@ endif()
 ################################################################################
 # - CUDA tests
 if(VECGEOM_ENABLE_CUDA)
-  set(TEST_EXECUTABLES_CUDA
-    cuda/BVHTest.cpp
-    cuda/MapTest.cpp
-    cuda/MapTestClass.cpp
-    cuda/GeometryTest.cpp)
-  build_executables("${TEST_EXECUTABLES_CUDA}")
-
+  add_executable(MapTest cuda/MapTest.cpp cuda/MapTest.cu)
+  target_link_libraries(MapTest PUBLIC vecgeomcuda_static)
   add_test(NAME MapTest COMMAND MapTest)
-  add_test(NAME BVHTest COMMAND BVHTest ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/trackML.gdml)
-  add_test(NAME GeometryTest COMMAND $<TARGET_FILE:GeometryTest> ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/trackML.gdml)
-  add_test(NAME cms2018-Test COMMAND $<TARGET_FILE:GeometryTest> ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/cms2018.gdml)
+
+  if(VECGEOM_GDML)
+    add_executable(BVHTest cuda/BVHTest.cu cuda/BVHTest.cpp )
+    add_executable(MapTestClass cuda/MapTestClass.cpp cuda/MapTestClass.cu)
+    add_executable(GeometryTest cuda/GeometryTest.cpp cuda/GeometryTest.cu)
+
+    target_link_libraries(BVHTest      PUBLIC vecgeomcuda_static vgdml)
+    target_link_libraries(MapTestClass PUBLIC vecgeomcuda_static vgdml)
+    target_link_libraries(GeometryTest PUBLIC vecgeomcuda_static vgdml)
+
+    add_test(NAME BVHTest      COMMAND BVHTest ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/trackML.gdml)
+    add_test(NAME GeometryTest COMMAND GeometryTest ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/trackML.gdml)
+    add_test(NAME cms2018-Test COMMAND GeometryTest ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/cms2018.gdml)
+  endif()
 endif()
 
 ################################################################################

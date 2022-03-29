@@ -40,8 +40,10 @@ public:
 
   virtual int MemorySize() const override { return sizeof(*this); }
 
+  VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
   virtual void PrintType(std::ostream &) const override;
+
   virtual void PrintImplementationType(std::ostream &) const override;
   virtual void PrintUnplacedType(std::ostream &) const override;
 
@@ -91,8 +93,6 @@ public:
   virtual Precision SafetyToIn(Vector3D<Precision> const &position) const override;
 
   virtual void SafetyToIn(SOA3D<Precision> const &position, Precision *const safeties) const override;
-
-  virtual void SafetyToInMinimize(SOA3D<Precision> const &position, Precision *const safeties) const override;
 
   // the SIMD vector interfaces (not implemented)
   virtual Real_v DistanceToInVec(Vector3D<Real_v> const &position, Vector3D<Real_v> const &direction,

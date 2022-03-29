@@ -17,11 +17,11 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 constexpr int BVH::BVH_MAX_DEPTH;
 
-static int ClosestAxis(Vector3D<Precision> v)
-{
-  v = v.Abs();
-  return v[0] > v[2] ? (v[0] > v[1] ? 0 : 1) : (v[1] > v[2] ? 1 : 2);
-}
+enum class BVH::ConstructionAlgorithm : unsigned int {
+  SplitLongestAxis = 0,
+  LargestDistanceAlongAxis = 1,
+  SurfaceAreaHeuristic = 2,
+};
 
 /**
  * \class BVH
@@ -77,9 +77,11 @@ BVH::BVH(LogicalVolume const &volume, int depth) : fLV(volume)
   fNChild = new int[nodes];
   fOffset = new int[nodes];
   fNodes  = new AABB[nodes];
+  std::fill(fNChild, fNChild+nodes, 0);
+  std::fill(fOffset, fOffset+nodes, -1);
 
   /* Recursively initialize BVH nodes starting at the root node */
-  ComputeNodes(0, fPrimId, fPrimId + n, nodes);
+  ComputeNodes(0, fPrimId, fPrimId + n, nodes, ConstructionAlgorithm::SurfaceAreaHeuristic);
 
   /* Mark internal nodes with a negative number of children to simplify traversal */
   for (unsigned int id = 0; id < nodes / 2; ++id)
@@ -95,10 +97,25 @@ BVH::BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB *dAABBs, int
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void BVH::Print() const
+void BVH::Print(bool verbose) const
 {
   printf("BVH(%u): addr: %p, depth: %d, nodes: %d, children: %lu\n", fLV.id(), this, fDepth, (2 << fDepth) - 1,
          fLV.GetDaughters().size());
+  if (verbose) {
+    constexpr auto width = 4;
+    int nChildToPad = 1;
+    for (int depth = fDepth; depth >= 0; --depth) {
+      const auto begin = (1 << depth) - 1;
+      const auto end   = (2 << depth) - 1;
+      for (int node = begin; node < end; ++node) {
+        if (nChildToPad > 1) printf("%*c", (nChildToPad-1)*width/2, ' ');
+        printf("%3d ", fNChild[node]);
+        if (nChildToPad > 1) printf("%*c", (nChildToPad-1)*width/2, ' ');
+      }
+      printf("\n");
+      nChildToPad *= 2;
+    }
+  }
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
@@ -114,21 +131,21 @@ DevicePtr<cuda::BVH> BVH::CopyToGpu(void *addr) const
 
   int n = fLV.GetDaughters().size();
 
-  CudaCheckError(cudaMalloc((void **)&dPrimId, n * sizeof(int)));
-  CudaCheckError(cudaMalloc((void **)&dAABBs, n * sizeof(AABB)));
+  CudaCheckError(CudaMalloc((void **)&dPrimId, n * sizeof(int)));
+  CudaCheckError(CudaMalloc((void **)&dAABBs, n * sizeof(AABB)));
 
-  CudaCheckError(cudaMemcpy((void *)dPrimId, (void *)fPrimId, n * sizeof(int), cudaMemcpyHostToDevice));
-  CudaCheckError(cudaMemcpy((void *)dAABBs, (void *)fAABBs, n * sizeof(AABB), cudaMemcpyHostToDevice));
+  CudaCheckError(CudaCopyToDevice((void *)dPrimId, (void *)fPrimId, n * sizeof(int)));
+  CudaCheckError(CudaCopyToDevice((void *)dAABBs, (void *)fAABBs, n * sizeof(AABB)));
 
   int nodes = (2 << fDepth) - 1;
 
-  CudaCheckError(cudaMalloc((void **)&dOffset, nodes * sizeof(int)));
-  CudaCheckError(cudaMalloc((void **)&dNChild, nodes * sizeof(int)));
-  CudaCheckError(cudaMalloc((void **)&dNodes, nodes * sizeof(AABB)));
+  CudaCheckError(CudaMalloc((void **)&dOffset, nodes * sizeof(int)));
+  CudaCheckError(CudaMalloc((void **)&dNChild, nodes * sizeof(int)));
+  CudaCheckError(CudaMalloc((void **)&dNodes, nodes * sizeof(AABB)));
 
-  CudaCheckError(cudaMemcpy((void *)dOffset, (void *)fOffset, nodes * sizeof(int), cudaMemcpyHostToDevice));
-  CudaCheckError(cudaMemcpy((void *)dNChild, (void *)fNChild, nodes * sizeof(int), cudaMemcpyHostToDevice));
-  CudaCheckError(cudaMemcpy((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB), cudaMemcpyHostToDevice));
+  CudaCheckError(CudaCopyToDevice((void *)dOffset, (void *)fOffset, nodes * sizeof(int)));
+  CudaCheckError(CudaCopyToDevice((void *)dNChild, (void *)fNChild, nodes * sizeof(int)));
+  CudaCheckError(CudaCopyToDevice((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB)));
 
   cuda::LogicalVolume const *dvolume = CudaManager::Instance().LookupLogical(&fLV).GetPtr();
 
@@ -153,6 +170,149 @@ BVH::~BVH()
 #endif
 }
 
+namespace {
+int ClosestAxis(Vector3D<Precision> v)
+{
+  v = v.Abs();
+  return v[0] > v[2] ? (v[0] > v[1] ? 0 : 1) : (v[1] > v[2] ? 1 : 2);
+}
+
+int * splitAlongLongestAxis(const AABB * primitiveBoxes,
+                            int * begin, int * end,
+                            const AABB & currentBVHNode) {
+  const Vector3D<Precision> basis[] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+  Vector3D<Precision> p = currentBVHNode.Center();
+  Vector3D<Precision> v = basis[ClosestAxis(currentBVHNode.Size())];
+
+  return std::partition(begin, end, [&](size_t i) { return Vector3D<Precision>::Dot(primitiveBoxes[i].Center() - p, v) < 0.0; });
+}
+
+int * largestDistanceAlongAxis(const AABB * primitiveBoxes,
+                               int * begin, int * end,
+                               const AABB & /*currentBVHNode*/) {
+  // Compute maximum extension of lower-left front corners along all axes
+  float extension[3][2] = {{0.f, 0.f}, {0.f, 0.f}, {0.f, 0.f}};
+  for (int axis = 0; axis <= 2; ++axis) {
+    auto minMaxIt = std::minmax_element(begin, end, [=](size_t a, size_t b){
+      return primitiveBoxes[a].Min()[axis] < primitiveBoxes[b].Min()[axis];
+    });
+    extension[axis][0] = primitiveBoxes[*minMaxIt.first].Min()[axis];
+    extension[axis][1] = primitiveBoxes[*minMaxIt.second].Min()[axis];
+  }
+
+  const int splitAxis = std::distance(extension, std::max_element(extension, extension+3, [](float a[], float b[]){
+    return a[1]-a[0] < b[1]-b[0];
+  }));
+  const float middlePoint = (extension[splitAxis][1] + extension[splitAxis][0]) / 2.;
+  return std::partition(begin, end, [=](size_t i) {
+    return primitiveBoxes[i].Min()[splitAxis] < middlePoint;
+  });
+}
+
+/**
+ * Compute the surface area of bounding box that surrounds the given primitives.
+ * @param primitveBoxes Array of bounding boxes of primitives.
+ * @param begin Index of first primitive to be considered.
+ * @param end   Past-the-end index of primitives to be considered.
+ */
+double surfaceArea(const AABB * primitiveBoxes, int const * begin, int const * end) {
+  if (begin >= end) return 0.;
+
+  AABB box = primitiveBoxes[*begin];
+  for (int const * obj = std::next(begin); obj < end; ++obj) {
+    box = AABB::Union(box, primitiveBoxes[*obj]);
+  }
+  return box.SurfaceArea();
+}
+
+/**
+ * In order to achieve stable splitting for the BVH, we cannot only sort by one axis. There needs
+ * to be a strict order, so elements are not silently considered equal by the STL algorithms.
+ * @param left,right Compute `left < right`.
+ * @param sortAxis Principal axis to sort by.
+ */
+template<typename T>
+bool less3D(const T & left, const T & right, const int sortAxis) {
+  return left[sortAxis] < right[sortAxis] ||
+    ( left[sortAxis] == right[sortAxis] &&
+      ( left[(sortAxis+1)%3] < right[(sortAxis+1)%3] ||
+        ( left[(sortAxis+1)%3] == right[(sortAxis+1)%3] && left[(sortAxis+2)%3] < right[(sortAxis+2)%3] )
+      )
+    );
+}
+
+/**
+ * Use the surface area heuristic to construct a BVH tree.
+ * This algorithm tries to split the primitives such that they form clusters that have a minimal surface
+ * area, as this decreases the likelihood that a BVH node is intersected by a ray.
+ * Contrary to what's used in standard graphics, the cost function has an additional term that prevents
+ * very large clusters. For the conventional SAH, a long line of equally spaced primitives would does not
+ * yield an obvious splitting point, as all splits lead to the same total surface area for both child nodes.
+ * To prevent this, there is an extra term, which will encourage a 50:50 split.
+ * @param primitveBoxes Array of bounding boxes of primitives.
+ * @param begin Index of first primitive to be considered.
+ * @param end   Past-the-end index of primitives to be considered.
+ * @return Index of the first element of the second group. If this is `end`, no good split was found.
+ */
+int * surfaceAreaHeuristic(const AABB * primitiveBoxes,
+                          int * begin, int * end,
+                          const AABB & /*currentBVHNode*/) {
+  int bestSplitAxis = -1;
+  const auto totSurfArea = surfaceArea(primitiveBoxes, begin, end);
+  double bestTraversalMetric = std::distance(begin, end);
+  int bestSplitObject = -1;
+  const auto nObj = std::distance(begin, end);
+
+  for (int axis = 0; axis <= 2; ++axis) {
+    // Sort centroids along axis
+    auto sorter = [=](int a, int b){
+      return less3D(primitiveBoxes[a].Center(), primitiveBoxes[b].Center(), axis);
+    };
+    std::sort(begin, end, sorter);
+
+
+    for (int * splitObject = begin; splitObject < end; ++splitObject) {
+      // No use splitting off single objects. Could directly test their boxes.
+      const auto left  = surfaceArea(primitiveBoxes, begin, splitObject)/totSurfArea;
+      const auto right = surfaceArea(primitiveBoxes, splitObject, end)/totSurfArea;
+      const auto metric =
+            left * std::distance(begin, splitObject)
+          + right * std::distance(splitObject, end)
+          + 0.1 * abs(nObj/2 - std::distance(begin, splitObject) / nObj); // Prefer balanced splits
+
+      if (metric < bestTraversalMetric) {
+        bestTraversalMetric = metric;
+        bestSplitAxis = axis;
+        bestSplitObject = *splitObject;
+      }
+    }
+  }
+
+  if (bestSplitAxis == -1)
+    return end;
+
+  const auto splittingPoint = primitiveBoxes[bestSplitObject].Center();
+  auto result = std::partition(begin, end, [=](size_t i) {
+    return less3D(primitiveBoxes[i].Center(), splittingPoint, bestSplitAxis);
+  });
+
+  return result;
+}
+
+/**
+ * Array of splitting functions that can be used to construct the BVH tree.
+ * @see BVH::ConstructionAlgorithm
+ */
+int * (*splittingFunction[])(const AABB * /*primitveAABBs*/,
+                            int * /*firstPrimitive*/, int * /*lastPrimitive*/,
+                            const AABB & /*currentBVHNode*/) = {
+  &splitAlongLongestAxis,
+  &largestDistanceAlongAxis,
+  &surfaceAreaHeuristic,
+};
+
+} // anonymous namespace
+
 /*
  * BVH::ComputeNodes() initializes nodes of the BVH. It first computes the number of children that
  * belong to the current node based on the iterator range that is passed as input, as well as the
@@ -167,29 +327,32 @@ BVH::~BVH()
  * same side of the splitting plane), or if the node contains only a single volume.
  */
 
-void BVH::ComputeNodes(unsigned int id, int *first, int *last, unsigned int nodes)
+void BVH::ComputeNodes(unsigned int id, int *first, int *last, unsigned int nodes,
+                       BVH::ConstructionAlgorithm constructionAlgorithm)
 {
-  const Vector3D<Precision> basis[] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-
-  if (id >= nodes || first == last) return;
+  if (id >= nodes) return;
 
   fNChild[id] = std::distance(first, last);
   fOffset[id] = std::distance(fPrimId, first);
+
+  // Node without children. Stop recursing here.
+  if (first == last) return;
 
   fNodes[id] = fAABBs[*first];
   for (auto it = std::next(first); it != last; ++it)
     fNodes[id] = AABB::Union(fNodes[id], fAABBs[*it]);
 
+  // Only one child. No need to continue
   if (std::next(first) == last) return;
 
-  Vector3D<Precision> p = fNodes[id].Center();
-  Vector3D<Precision> v = basis[ClosestAxis(fNodes[id].Size())];
+  const auto algo = static_cast<unsigned int>(constructionAlgorithm);
+  assert(algo < sizeof(splittingFunction));
 
-  auto mid =
-      std::partition(first, last, [&](size_t i) { return Vector3D<Precision>::Dot(fAABBs[i].Center() - p, v) < 0.0; });
+  int * pivot = splittingFunction[algo](fAABBs, first, last, fNodes[id]);
+  assert(first <= pivot && pivot <= last);
 
-  ComputeNodes(2 * id + 1, first, mid, nodes);
-  ComputeNodes(2 * id + 2, mid, last, nodes);
+  ComputeNodes(2 * id + 1, first, pivot, nodes, constructionAlgorithm);
+  ComputeNodes(2 * id + 2, pivot, last,  nodes, constructionAlgorithm);
 }
 
 /*
@@ -261,7 +424,7 @@ void BVH::CheckDaughterIntersections(Vector3D<Precision> localpoint, Vector3D<Pr
 
 /*
  * BVH::ApproachNextDaughter is very similar to CheckDaughterIntersections but computes the first
- * hit daughter bounding box instead of the next hit shape. This lighter computation is used to 
+ * hit daughter bounding box instead of the next hit shape. This lighter computation is used to
  * first approach the next hit solid before computing the actual distance, in the attempt to
  * reduce the numerical rounding error due to propagation to boundary.
  */

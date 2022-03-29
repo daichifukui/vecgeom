@@ -15,7 +15,12 @@
 //#include <helper_functions.h> // helper utility functions
 
 namespace vecgeom {
+
+#ifdef VECCORE_CUDA
+namespace cxx {
+#else
 inline namespace cxx {
+#endif
 
 cudaError_t CudaCheckError(const cudaError_t err)
 {
@@ -55,9 +60,19 @@ cudaError_t CudaCopyFromDevice(void *tgt, void const *src, unsigned size)
   return cudaMemcpy(tgt, src, size, cudaMemcpyDeviceToHost);
 }
 
+cudaError_t CudaCopyFromDeviceAsync(void *dst, void const * src, unsigned size, cudaStream_t stream)
+{
+  return cudaMemcpyAsync(dst, src, size, cudaMemcpyDeviceToHost, stream);
+}
+
 cudaError_t CudaFree(void *ptr)
 {
   return cudaFree(ptr);
+}
+
+cudaError_t CudaDeviceSetStackLimit(unsigned size)
+{
+  return cudaDeviceSetLimit(cudaLimitStackSize, size);
 }
 
 } // End namespace cuda

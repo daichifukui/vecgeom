@@ -1,3 +1,12 @@
+vecgeom (1.1.19+dfsg-1) unstable; urgency=medium
+
+  * New upstream version 1.1.19+dfsg
+  * Build with C++20 support for std::experimental::simd backend
+  * Build with SSE2 on amd64
+  * Build shared libraries
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Tue, 29 Mar 2022 15:27:00 +0200
+
 vecgeom (1.1.18+dfsg-2) unstable; urgency=medium
 
   * Fix not compiling on anything except i386 and amd64

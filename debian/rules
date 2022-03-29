@@ -17,14 +17,22 @@ else
 	EMBREE=ON
 endif
 
+# Use SSE2 only on amd64
+ifeq (,$(filter $(DEB_TARGET_ARCH),amd64))
+	VECGEOM_VECTOR=empty
+else
+	VECGEOM_VECTOR=sse2
+endif
+
 %:
 	dh $@
 
 override_dh_auto_configure:
 	dh_auto_configure -- \
-		-DCMAKE_CXX_STANDARD=17 \
+		-DCMAKE_CXX_STANDARD=20 \
+		-DBUILD_SHARED_LIBS=ON \
 		-DBUILD_TESTING=OFF \
-		-DVECGEOM_VECTOR=empty \
 		-DGDML=ON \
 		-DEMBREE=$(EMBREE) \
+		-DVECGEOM_VECTOR=$(VECGEOM_VECTOR) \
 		-DBACKEND=$(BACKEND) $(VC_TARGET_ARCHITECTURE)

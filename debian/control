@@ -16,7 +16,7 @@ Vcs-Browser: https://salsa.debian.org/science-team/vecgeom
 Vcs-Git: https://salsa.debian.org/science-team/vecgeom.git
 Homepage: https://gitlab.cern.ch/VecGeom/VecGeom
 
-Package: vecgeom-dev
+Package: libvecgeom-dev
 Section: libdevel
 Architecture: any
 Multi-Arch: no
@@ -25,6 +25,48 @@ Depends:
  veccore-dev,
  vc-dev [any-amd64 any-arm any-arm64 any-i386],
  libembree-dev [any-amd64],
-Description: vectorized geometry library for particle-detector simulation
- VecGeom is a geometry modeller library with hit-detection features as needed
- by particle detector simulation at the LHC and beyond.
+Recommends:
+ libvgdml-dev (= ${binary:Version}),
+Breaks: vecgeom-dev (<< 1.1.19+dfsg-1)
+Replaces: vecgeom-dev (<< 1.1.19+dfsg-1)
+Description: geometry library for particle-detector simulation - development files
+ VecGeom is a vectorized geometry modeller library with hit-detection features
+ as needed by particle detector simulation at the LHC and beyond.
+ .
+ This package includes the development files for libvecgeom.
+
+Package: libvecgeom1.1
+Architecture: any
+Multi-Arch: same
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Description: geometry library for particle-detector simulation
+ VecGeom is a vectorized geometry modeller library with hit-detection features
+ as needed by particle detector simulation at the LHC and beyond.
+
+Package: libvgdml-dev
+Section: libdevel
+Architecture: any
+Multi-Arch: no
+Depends:
+ ${misc:Depends},
+ libvecgeom-dev (= ${binary:Version}),
+Breaks: vecgeom-dev (<< 1.1.19+dfsg-1)
+Description: GDML interoperability library for VecGeom - development files
+ VecGeom is a vectorized geometry modeller library with hit-detection features
+ as needed by particle detector simulation at the LHC and beyond.
+ .
+ This package includes the development files for libvgdml.
+
+Package: libvgdml1.1
+Architecture: any
+Multi-Arch: same
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Description: GDML interoperability library for VecGeom
+ VecGeom is a vectorized geometry modeller library with hit-detection features
+ as needed by particle detector simulation at the LHC and beyond.
+ .
+ This package includes the GDML interoperability library for VecGeom.

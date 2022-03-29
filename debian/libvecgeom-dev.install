@@ -1,0 +1,9 @@
+usr/include/VecGeom/backend/scalar/
+usr/include/VecGeom/base/
+usr/include/VecGeom/management/
+usr/include/VecGeom/navigation/
+usr/include/VecGeom/volumes/
+
+usr/lib/*/libvecgeom.so
+
+usr/lib/*/cmake/

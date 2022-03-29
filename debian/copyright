@@ -3,16 +3,11 @@ Upstream-Name: VecGeom
 Upstream-Contact: Gabriele Cosmo <Gabriele.Cosmo@cern.ch>
 Source: https://gitlab.cern.ch/VecGeom/VecGeom
 Files-Excluded: hooks/* jenkins/*
-Comment: Removed thirdparty test dependencies from tarball
+Comment: Removed questionable licensed files
 
 Files: *
-Copyright: VecGeom Developers
+Copyright: 2011-2022 VecGeom Developers
 License: Apache-2.0
-
-Files: cmake/modules/FindCUDA/*
-       cmake/modules/FindCUDA.cmake
-Copyright: NVIDIA Corporation
-License: MIT
 
 Files: cmake/modules/CMakeMacroParseArguments.cmake
 Copyright: 2010 Alexander Neundorf <neundorf@kde.org>

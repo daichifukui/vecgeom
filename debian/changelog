@@ -1,3 +1,9 @@
+vecgeom (1.1.20+dfsg-1) unstable; urgency=medium
+
+  * New upstream version 1.1.20+dfsg
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Fri, 01 Apr 2022 13:52:35 +0200
+
 vecgeom (1.1.19+dfsg-1) unstable; urgency=medium
 
   * New upstream version 1.1.19+dfsg

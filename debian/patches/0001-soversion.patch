@@ -21,8 +21,8 @@ Forwarded: https://gitlab.cern.ch/VecGeom/VecGeom/-/merge_requests/889
  # Add compile options that vecgeom clients must compile their code using Vecgeom
 --- a/persistency/gdml/source/CMakeLists.txt
 +++ b/persistency/gdml/source/CMakeLists.txt
-@@ -19,6 +19,13 @@
-   src/Middleware.cpp
+@@ -21,6 +21,13 @@
+   src/ReflFactory.cpp
  )
  
 +if(BUILD_SHARED_LIBS)

@@ -16,24 +16,42 @@ Vcs-Browser: https://salsa.debian.org/science-team/vecgeom
 Vcs-Git: https://salsa.debian.org/science-team/vecgeom.git
 Homepage: https://gitlab.cern.ch/VecGeom/VecGeom
 
+Package: vecgeom-dev
+Section: libdevel
+Architecture: any
+Multi-Arch: no
+Depends:
+ ${misc:Depends},
+ libvecgeom-dev (= ${binary:Version}),
+ libvgdml-dev (= ${binary:Version}),
+ veccore-dev,
+ vc-dev [any-amd64 any-arm any-arm64 any-i386],
+ libxerces-c-dev,
+ libembree-dev [any-amd64],
+Description: geometry library for particle-detector simulation - development files
+ VecGeom is a vectorized geometry modeller library with hit-detection features
+ as needed by particle detector simulation at the LHC and beyond.
+ .
+ This package includes the development files for VecGeom.
+
 Package: libvecgeom-dev
 Section: libdevel
 Architecture: any
 Multi-Arch: no
 Depends:
  ${misc:Depends},
+ libvecgeom1.1 (= ${binary:Version}),
  veccore-dev,
  vc-dev [any-amd64 any-arm any-arm64 any-i386],
  libembree-dev [any-amd64],
-Recommends:
- libvgdml-dev (= ${binary:Version}),
+Suggests:
+ vecgeom-dev (= ${binary:Version}),
 Breaks: vecgeom-dev (<< 1.1.19+dfsg-1)
-Replaces: vecgeom-dev (<< 1.1.19+dfsg-1)
-Description: geometry library for particle-detector simulation - development files
+Description: geometry library for particle-detector simulation - headers
  VecGeom is a vectorized geometry modeller library with hit-detection features
  as needed by particle detector simulation at the LHC and beyond.
  .
- This package includes the development files for libvecgeom.
+ This package includes the headers for libvecgeom.
 
 Package: libvecgeom1.1
 Architecture: any
@@ -51,13 +69,17 @@ Architecture: any
 Multi-Arch: no
 Depends:
  ${misc:Depends},
+ libvgdml1.1 (= ${binary:Version}),
  libvecgeom-dev (= ${binary:Version}),
+ libxerces-c-dev,
+Suggests:
+ vecgeom-dev (= ${binary:Version}),
 Breaks: vecgeom-dev (<< 1.1.19+dfsg-1)
-Description: GDML interoperability library for VecGeom - development files
+Description: GDML interoperability library for VecGeom - headers
  VecGeom is a vectorized geometry modeller library with hit-detection features
  as needed by particle detector simulation at the LHC and beyond.
  .
- This package includes the development files for libvgdml.
+ This package includes the headers for libvgdml.
 
 Package: libvgdml1.1
 Architecture: any

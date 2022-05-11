@@ -84,7 +84,7 @@ endif()
 include(CMakeFindDependencyMacro)
 
 # Always VecCore
-set(VecGeom_BUILTIN_VECCORE @BUILTIN_VECCORE@)
+set(VecGeom_BUILTIN_VECCORE @VECGEOM_BUILTIN_VECCORE@)
 if(VecGeom_BUILTIN_VECCORE)
   # Must find our builtin where we expect
   find_dependency(VecCore @VecCore_VERSION@ NO_DEFAULT_PATH PATHS "@PACKAGE_VECCORE_PREFIX@" COMPONENTS @VecCore_COMPONENTS@ )
@@ -132,7 +132,7 @@ if(__libvecgeom_type STREQUAL "SHARED_LIBRARY")
 endif()
 
 if(__libvecgeom_type STREQUAL "STATIC_LIBRARY")
-  set(VecGeom_shared_FOUND TRUE)
+  set(VecGeom_static_FOUND TRUE)
 endif()
 
 # Setup VECGEOM_LIBRARIES so that it should "work" for consumers

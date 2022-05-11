@@ -1,10 +1,14 @@
 # - Setup the project
-cmake_minimum_required(VERSION 3.12...3.22)
+cmake_minimum_required(VERSION 3.16...3.22)
 
 include(cmake/modules/RecordCmdLine.cmake)
 include(ExternalProject)
 
-project(VecGeom VERSION 1.1.20 LANGUAGES C CXX)
+project(VecGeom
+  VERSION 1.2.0
+  DESCRIPTION "Vectorized geometry library for particle-detector simulation"
+  HOMEPAGE_URL "https://gitlab.cern.ch/VecGeom/VecGeom"
+  LANGUAGES C CXX)
 
 ################################################################################
 # - Core CMake settings
@@ -37,23 +41,25 @@ if(NOT CMAKE_BUILD_TYPE)
   message(STATUS "No build type selected, default to Release")
   set(CMAKE_BUILD_TYPE "Release")
 endif()
-string(TOUPPER ${CMAKE_BUILD_TYPE} _build_type)
 
-# - Setting the C++ compiler to use
-set("${CMAKE_CXX_COMPILER_ID}" TRUE CACHE STRING "C++ Compiler")
+# - Store CompilerId as a boolean for convenience
+set("${CMAKE_CXX_COMPILER_ID}" TRUE)
 if(NOT GNU AND NOT Clang AND NOT AppleClang AND NOT Intel AND NOT IntelLLVM)
-  message(WARNING "Unsupported compiler. Build will likely fail.")
+  message(WARNING "Unsupported C++ compiler '${CMAKE_CXX_COMPILER_ID}', build will likely fail.")
 endif()
 
 # - C++ standard and extensions
+if(CMAKE_CXX_STANDARD LESS 17)
+  message(FATAL_ERROR "VecGeom requires at least C++17")
+endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_CXX_STANDARD 11 CACHE STRING "C++ ISO Standard")
+set(CMAKE_CXX_STANDARD 17 CACHE STRING "C++ ISO Standard")
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 # Use ccache if available ( to avoid recompilation on branch switches )
-find_program(CCACHE_FOUND ccache)
-if(CCACHE_FOUND)
-  message(STATUS "found ccache")
+find_program(CCACHE_PROGRAM ccache)
+mark_as_advanced(CCACHE_PROGRAM)
+if(CCACHE_PROGRAM)
   set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ccache)
   set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ccache)
 endif()
@@ -61,11 +67,6 @@ endif()
 # - Basic library settings
 # Build statics with Position Independent Code
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
-# Review this as this is strictly incorrect for macOS (likely ROOT-ism)
-if(APPLE)
-  set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
-endif()
 
 # Install paths
 include(GNUInstallDirs)
@@ -99,148 +100,102 @@ enum_option(VECGEOM_VECTOR DOC "Vector instruction set to be used"
 
 # - ISA Backend
 set(VECGEOM_BACKENDS scalar vc)
-enum_option(BACKEND DOC "Vector backend API to be used"
+enum_option(VECGEOM_BACKEND DOC "Vector backend API to be used"
   TYPE STRING
   VALUES ${VECGEOM_BACKENDS}
   CASE_INSENSITIVE)
 
 # Case adjustment because pass to VecCore components is
-if(BACKEND STREQUAL "scalar")
-  set(BACKEND "Scalar")
-elseif(BACKEND STREQUAL "vc")
-  set(BACKEND "Vc")
+if(VECGEOM_BACKEND STREQUAL "scalar")
+  set(VECGEOM_BACKEND "Scalar")
+elseif(VECGEOM_BACKEND STREQUAL "vc")
+  set(VECGEOM_BACKEND "Vc")
 endif()
 
 # Configure backend for export to VecGeom's Config.h and setting up VecCore
-string(TOUPPER "${BACKEND}" _BACKEND_UP)
+string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
 set(VECGEOM_${_BACKEND_UP} True)
-message(STATUS "Configuring with ${BACKEND} vector backend")
+message(STATUS "Configuring with ${VECGEOM_BACKEND} backend")
 
-if("${BACKEND}" MATCHES "Vc")
-  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${BACKEND})
+if("${VECGEOM_BACKEND}" STREQUAL "Vc")
+  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${VECGEOM_BACKEND})
 endif()
 
 # - Core
-option(BUILTIN_VECCORE "Build VecCore and its dependencies from source" OFF)
+option(VECGEOM_BUILTIN_VECCORE "Build VecCore and its dependencies from source" OFF)
 # Check/Store an internal variable to check if we switch between builtin/external
 # - If we switch from builtin -> external, then we must reset VecCore_DIR later.
 # State might have changed...
-if(NOT (__BUILTIN_VECCORE_LAST STREQUAL BUILTIN_VECCORE))
-  if(NOT BUILTIN_VECCORE)
+if(NOT (__BUILTIN_VECCORE_LAST STREQUAL VECGEOM_BUILTIN_VECCORE))
+  if(NOT VECGEOM_BUILTIN_VECCORE)
     set(__BUILTIN_VECCORE_DISABLED ON)
   endif()
 endif()
-set(__BUILTIN_VECCORE_LAST ${BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
+set(__BUILTIN_VECCORE_LAST ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
 
 # - Precision
-option(SINGLE_PRECISION "Use single precision throughout the package" OFF)
-if (SINGLE_PRECISION)
-  message(STATUS "VecGeom compiles in single precision mode.")
-  set(VECGEOM_FLOAT_PRECISION ON)
-endif()
+option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
 
 option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
 cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION "Use specialized volumes for CUDA." OFF "VECGEOM_ENABLE_CUDA" OFF)
 
 if(VECGEOM_ENABLE_CUDA)
   enable_language(CUDA)
+  # Keep these checks coherent with the C++ compiler/standard
+  if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
+    if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 11)
+      message(FATAL_ERROR "CUDA 11 or newer required, found '${CMAKE_CUDA_COMPILER_VERSION}'")
+    endif()
+  else()
+    message(WARNING "Unsupported CUDA compiler '${CMAKE_CUDA_COMPILER_VERSION}', build will likely fail")
+  endif()
   set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
 endif()
 
-option(NO_SPECIALIZATION "Disable specialization of volumes." ON)
-if(NO_SPECIALIZATION)
-  set(VECGEOM_NO_SPECIALIZATION ON)
+option(VECGEOM_NO_SPECIALIZATION "Disable specialization of volumes." ON)
+option(VECGEOM_PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
+option(VECGEOM_QUADRILATERAL_ACCELERATION "Enable SIMD vectorization when looping over quadrilaterals (in Polyhedron)." ON)
+option(VECGEOM_DISTANCE_DEBUG "Enable comparison of calculated distances againt ROOT/Geant4 behind the scenes" OFF)
+option(VECGEOM_INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
+option(VECGEOM_USE_CACHED_TRANSFORMATIONS "Use cached transformations in navigation states" OFF)
+option(VECGEOM_USE_INDEXEDNAVSTATES "Use indices rather than volume pointers in NavigationState objects" ON)
+
+option(VECGEOM_USE_NAVINDEX "Use navigation index table and states" OFF)
+if((NOT VECGEOM_USE_NAVINDEX) AND VECGEOM_ENABLE_CUDA)
+  message(STATUS "Forcing VECGEOM_USE_NAVINDEX to ON (required by VECGEOM_ENABLE_CUDA=ON)")
+  set(VECGEOM_USE_NAVINDEX ON CACHE BOOL "Use navigation index table and states" FORCE)
 endif()
 
-option(PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
-if(NOT PLANESHELL)
-  set(VECGEOM_PLANESHELL_DISABLE TRUE)
-endif()
+option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" OFF)
+option(VECGEOM_GDMLDEBUG "Enable additional debug information in GDML module" OFF)
 
-option(QUADRILATERAL_ACCELERATION "Enable SIMD vectorization when looping over quadrilaterals (in Polyhedron)." ON)
-if(QUADRILATERAL_ACCELERATION)
-  set(VECGEOM_QUADRILATERALS_VC ON)
-endif()
+option(VECGEOM_EMBREE "Enable Intel Embree" OFF)
 
-option(DISTANCE_DEBUG "Enable comparison of calculated distances againt ROOT/Geant4 behind the scenes" OFF)
-if(DISTANCE_DEBUG)
-  set(VECGEOM_DISTANCE_DEBUG ON)
-endif()
-
-option(INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
-if(INPLACE_TRANSFORMATIONS)
-  set(VECGEOM_INPLACE_TRANSFORMATIONS ON)
-endif()
-
-option(USE_INDEXEDNAVSTATES "Use indices rather than volume pointers in NavigationState objects" ON)
-if(USE_INDEXEDNAVSTATES)
-  set(VECGEOM_USE_INDEXEDNAVSTATES ON)
-endif()
-
-option(USE_NAVINDEX "Use navigation index table and states" OFF)
-if(NOT USE_NAVINDEX AND VECGEOM_ENABLE_CUDA)
-  message(STATUS "CUDA=ON implies USE_NAVINDEX=ON")
-  set(USE_NAVINDEX ON)
-endif()
-if(USE_NAVINDEX)
-  set(VECGEOM_USE_NAVINDEX ON)
-endif()
-
-option(GDML "Enable GDML persistency. Requires Xerces-C" OFF)
-if(GDML)
-  set(VECGEOM_GDML ON)
-endif()
-option(GDMLDEBUG "Enable additional debug information in GDML module" OFF)
-
-option(EMBREE "Enable Intel Embree" OFF)
-if(EMBREE)
-  set(VECGEOM_EMBREE ON)
-endif()
-
-option(USE_CACHED_TRANSFORMATIONS "Use cached transformations in navigation states" OFF)
-if(USE_CACHED_TRANSFORMATIONS)
-  set(VECGEOM_CACHED_TRANS ON)
-endif()
-
-option(FAST_MATH "Enable the -ffast-math compiler option in Release builds" OFF)
+option(VECGEOM_FAST_MATH "Enable the -ffast-math compiler option in Release builds" OFF)
 
 ################################################################################
 # - Testing, unit, coverage, benchmarking, validation etc
 include(CTest)
 
-# TODO: not completely set up. Will build VG+tests with correct flags/links, but no report gen.
-cmake_dependent_option(COVERAGE_TESTING "Enable coverage testing flags" OFF "BUILD_TESTING" OFF)
+# ROOT/Geant4 options are strictly testing only, but the APIs they expose are in use in the wild.
+# We therefore retain names pending proper deprecation of the interfaces.
+cmake_dependent_option(VECGEOM_ROOT "Enable testing using ROOT" OFF "BUILD_TESTING" OFF)
+cmake_dependent_option(VECGEOM_GEANT4 "Enable testing using Geant4" OFF "BUILD_TESTING" OFF)
 
-# TODO: Check use of this option, not totally clear on use
-cmake_dependent_option(VALIDATION "Enable validation tests from CMS geometry" OFF "BUILD_TESTING" OFF)
+cmake_dependent_option(VECGEOM_TEST_BENCHMARK "Enable benchmark/performance tests" OFF "BUILD_TESTING" OFF)
+cmake_dependent_option(VECGEOM_TEST_VALIDATION "Enable validation tests from CMS geometry" OFF "BUILD_TESTING" OFF)
 
 # Static tests build/use clang-tidy, so require compile commands for VecGeom to be exported
-cmake_dependent_option(STATIC_ANALYSIS "Enable static analysis/testing on VecGeom" OFF "BUILD_TESTING" OFF)
-if(STATIC_ANALYSIS)
+cmake_dependent_option(VECGEOM_TEST_STATIC_ANALYSIS "Enable static analysis tests on VecGeom" OFF "BUILD_TESTING" OFF)
+if(VECGEOM_TEST_STATIC_ANALYSIS)
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
 
-# Following options result in changes to VecGeom API/ABI, but are strictly only for testing (AFAK)
-cmake_dependent_option(VTUNE "Enable the use of profiler Vtune" OFF "BUILD_TESTING" OFF)
-if(VTUNE)
-  set(VECGEOM_VTUNE ON)
-endif()
+# Thought to now be obsolete 
+cmake_dependent_option(VECGEOM_TEST_VTUNE "Enable use of Intel Vtune for profiling tests" OFF "BUILD_TESTING" OFF)
 
-# These are also testing only
-cmake_dependent_option(ROOT "Enable testing using ROOT" OFF "BUILD_TESTING" OFF)
-if(ROOT)
-  set(VECGEOM_ROOT ON)
-endif()
-
-cmake_dependent_option(GEANT4 "Enable testing using Geant4" OFF "BUILD_TESTING" OFF)
-if(GEANT4)
-  set(VECGEOM_GEANT4 ON)
-endif()
-
-cmake_dependent_option(BENCHMARK "Enable benchmark/performance tests" OFF "BUILD_TESTING" OFF)
-if(BENCHMARK)
-  set(VECGEOM_BENCHMARK ON)
-endif()
+# TODO: not completely set up. Will build VG+tests with correct flags/links, but no report gen.
+cmake_dependent_option(VECGEOM_TEST_COVERAGE "Enable coverage testing flags" OFF "BUILD_TESTING" OFF)
 
 
 ################################################################################
@@ -248,7 +203,7 @@ endif()
 set(VecCore_VERSION "0.8.0")
 
 # Enable/Disable build/use of builtin veccore
-if(BUILTIN_VECCORE)
+if(VECGEOM_BUILTIN_VECCORE)
   include(BuiltinVecCore)
 elseif(__BUILTIN_VECCORE_DISABLED)
   # Unset VecCore_DIR if it points inside our build directory
@@ -263,87 +218,81 @@ find_package(VecCore ${VecCore_VERSION} REQUIRED COMPONENTS ${VecCore_COMPONENTS
 set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} VecCore::VecCore)
 
 ################################################################################
-# - Compiler Flags/Settings for each build type
-# We do this here as flags are dependent on chosen ISA
+# - C++ Compiler Flags/Settings for each build type
+# Done after all options, as flags are dependent on chosen ISA
 # Flags will also be forwarded by CUDA when compiling C++.
 set(VECGEOM_ERROR_LIMIT 20 CACHE STRING "Limit number of errors output by compiler")
 mark_as_advanced(VECGEOM_ERROR_LIMIT)
 
 if(GNU)
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
+  string(APPEND VECGEOM_CXX_FLAGS " -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
 
   if(CMAKE_BUILD_TYPE MATCHES Debug)
-     set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ggdb -O0")
+     string(APPEND VECGEOM_CXX_FLAGS " -ggdb -O0")
   else()
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ftree-vectorize -finline-limit=10000000")
-    if(FAST_MATH)
-      set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ffast-math")
+    string(APPEND VECGEOM_CXX_FLAGS " -ftree-vectorize -finline-limit=10000000")
+    if(VECGEOM_FAST_MATH)
+      string(APPEND VECGEOM_CXX_FLAGS " -ffast-math")
     endif()
   endif()
 
   if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "7")
-    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -faligned-new")
-  endif()
-
-  if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "4.9")
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fdiagnostics-color=auto")
+    string(APPEND VECGEOM_COMPILATION_FLAGS " -faligned-new")
   endif()
 
 elseif(Intel)
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
+  string(APPEND VECGEOM_CXX_FLAGS " -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
 
   if(CMAKE_BUILD_TYPE MATCHES Debug)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ggdb -O0")
+    string(APPEND VECGEOM_CXX_FLAGS " -ggdb -O0")
   else()
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fno-alias")
+    string(APPEND VECGEOM_CXX_FLAGS " -fno-alias")
   endif()
 
-  if(NOT FAST_MATH)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fp-model precise")
+  if(NOT VECGEOM_FAST_MATH)
+    string(VECGEOM_CXX_FLAGS " -fp-model precise")
   endif()
 
 elseif(IntelLLVM)
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
+  string(APPEND VECGEOM_CXX_FLAGS " -Wall -fmax-errors=${VECGEOM_ERROR_LIMIT}")
 
   if(CMAKE_BUILD_TYPE MATCHES Debug)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ggdb -O0")
+    string(APPEND VECGEOM_CXX_FLAGS " -ggdb -O0")
   endif()
 
-  if(FAST_MATH)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ffast-math")
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wno-tautological-compare")
+  if(VECGEOM_FAST_MATH)
+    string(APPEND VECGEOM_CXX_FLAGS " -ffast-math")
+    string(APPEND VECGEOM_CXX_FLAGS " -Wno-tautological-compare")
   else()
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fno-fast-math")
+    string(APPEND VECGEOM_CXX_FLAGS " -fno-fast-math")
   endif()
 
 elseif(Clang OR AppleClang)
-  set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -Wall -ferror-limit=${VECGEOM_ERROR_LIMIT}")
+  string(APPEND VECGEOM_CXX_FLAGS " -Wall -ferror-limit=${VECGEOM_ERROR_LIMIT}")
 
   if(CMAKE_BUILD_TYPE MATCHES Debug)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS}  -ggdb -O0")
+    string(APPEND VECGEOM_CXX_FLAGS " -ggdb -O0")
   else()
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ftree-vectorize")
-    if(FAST_MATH)
-      set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -ffast-math")
+    string(APPEND VECGEOM_CXX_FLAGS " -ftree-vectorize")
+    if(VECGEOM_FAST_MATH)
+      string(APPEND VECGEOM_CXX_FLAGS " -ffast-math")
     endif()
   endif()
 
-  # Whilst we don't test clang < 4, it is used to build the custom static
-  # analysis tools, and this causes it to barf...
   if(CMAKE_CXX_COMPILER_VERSION GREATER_EQUAL "4")
-   set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -faligned-new")
+    string(APPEND VECGEOM_COMPILATION_FLAGS " -faligned-new")
   endif()
 endif()
 
 # - Additional flags for coverage testing support
-if(COVERAGE_TESTING)
+if(VECGEOM_TEST_COVERAGE)
   if(GNU)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} -fprofile-arcs -ftest-coverage")
+    string(APPEND VECGEOM_CXX_FLAGS " -fprofile-arcs -ftest-coverage")
     set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} gcov)
   endif()
 
   if(Clang OR AppleClang)
-    set(VECGEOM_CXX_FLAGS "${VECGEOM_CXX_FLAGS} --coverage")
+    string(APPEND VECGEOM_CXX_FLAGS " --coverage")
     set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} profile_rt)
   endif()
 
@@ -358,27 +307,50 @@ string(TOUPPER ${VECGEOM_VECTOR} _arch_up)
 
 if(${_arch_lo} MATCHES native)
   if(Intel OR IntelLLVM)
-    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -march=native")
+    string(APPEND VECGEOM_COMPILATION_FLAGS " -march=native")
   elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc)64le")
-    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -mcpu=${_arch_lo} -mtune=${_arch_lo}")
+    string(APPEND VECGEOM_COMPILATION_FLAGS " -mcpu=${_arch_lo} -mtune=${_arch_lo}")
   else()
-    set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -march=${_arch_lo}")
+    string(APPEND VECGEOM_COMPILATION_FLAGS " -march=${_arch_lo}")
   endif()
 elseif(NOT ${_arch_lo} MATCHES empty)
-  set(VECGEOM_COMPILATION_FLAGS "${VECGEOM_COMPILATION_FLAGS} -m${_arch_lo}")
+  string(APPEND VECGEOM_COMPILATION_FLAGS " -m${_arch_lo}")
 endif()
 message(STATUS "Compiling for ${_arch_up} SIMD architecture")
 
+# Combine/finalize flags.
+# TODO: Rationalize this or use add_compile_options as appropriate
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${VECGEOM_CXX_FLAGS} ${VECGEOM_COMPILATION_FLAGS}")
+
+
 ################################################################################
-# - Configure CUDA
+# - CUDA Compiler Flags/Settings for each build type
+#
 if(VECGEOM_ENABLE_CUDA)
+  if(NOT DEFINED CMAKE_CUDA_STANDARD)
+    set(CMAKE_CUDA_STANDARD ${CMAKE_CXX_STANDARD})
+  endif()
+
+  set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+  set(CMAKE_CUDA_EXTENSIONS OFF)
   set(CMAKE_CUDA_SEPARABLE_COMPILATION ON)
 
+  if(VECGEOM_FAST_MATH)
+    string(APPEND CMAKE_CUDA_FLAGS " --use_fast_math")
+  endif()
+
+  if(NOT VECGEOM_NO_SPECIALIZATION)
+    string(APPEND CMAKE_CUDA_FLAGS " -Xptxas --disable-optimizer-constants")
+  endif()
+
+  string(APPEND CMAKE_CUDA_FLAGS_DEBUG " -G")
+  string(APPEND CMAKE_CUDA_FLAGS_RELWITHDEBINFO " -line-info")
+  
   # Pre CMake 3.18, we have to manually manage architecture flags, and can only
   # really support Nvidia compiler. Don't handle any other case
   if(CMAKE_VERSION VERSION_LESS "3.18" AND CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
     # Take default using FindCUDA, likely a cleaner way with try_compile
-    find_package(CUDA REQUIRED)
+    find_package(CUDA 11 REQUIRED)
     cuda_select_nvcc_arch_flags(_DEFAULT_CUDA_ARCH_FLAGS Auto)
     string(REGEX MATCH "[0-9][0-9]" _DEFAULT_CUDA_ARCH ${_DEFAULT_CUDA_ARCH_FLAGS})
     
@@ -399,37 +371,12 @@ if(VECGEOM_ENABLE_CUDA)
       endforeach()
     endif()
   endif()
-
-  string(APPEND CMAKE_CUDA_FLAGS_DEBUG " -G")
-  string(APPEND CMAKE_CUDA_FLAGS_RELWITHDEBINFO " -line-info")
-
-  if(FAST_MATH)
-    string(APPEND CMAKE_CUDA_FLAGS " --use_fast_math")
-  endif()
-
-  if(NOT DEFINED CMAKE_CUDA_STANDARD)
-    set(CMAKE_CUDA_STANDARD ${CMAKE_CXX_STANDARD})
-    set(CMAKE_CUDA_STANDARD_REQUIRED ON)
-    set(CMAKE_CUDA_EXTENSIONS OFF)
-  endif()
-
-  if(NOT VECGEOM_NO_SPECIALIZATION)
-    string(APPEND CMAKE_CUDA_FLAGS " -Xptxas --disable-optimizer-constants")
-  endif()
 endif()
 
-### Set CXXFLAGS early, so that VECGEOM_GEANT4 and VECGEOM_ROOT are already defined when compiling benchmarks, or it breaks
-# Pass flags to compilers
-# We may have addition in compiler flags from the above included packages
-# We don't want to have trailing CMAKE_CXX_FLAGS_"BUILD_TYPE" options on the command line
-# but rather have it as first set of argument.
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${_build_type}} ${VECGEOM_CXX_FLAGS} ${VECGEOM_COMPILATION_FLAGS}")
 
-# At this point, all changes to CXXFLAGS have been made.
-# The line below is necessary to allow passing extra options
-# via -DCMAKE_CXX_FLAGS or CXXFLAGS environment variable.
-string(REPLACE ";" " " CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-
+################################################################################
+# - External Packages
+#
 if(VECGEOM_ROOT)
   # ROOT install may be relying on ROOTSYS
   list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
@@ -473,7 +420,7 @@ if(VECGEOM_GEANT4)
   endif()
 endif()
 
-if(VECGEOM_VTUNE)
+if(VECGEOM_TEST_VTUNE)
   find_package(VTUNE REQUIRED)
   include_directories(AFTER SYSTEM ${VTUNE_INCLUDE_DIR})
   set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} ${VTUNE_LIBRARIES} -lpthread -ldl)
@@ -484,12 +431,9 @@ endif()
 # VECGEOM_COMMON_SRCS: C++ files compiled by both CXX and CUDA
 # VECGEOM_CPPONLY_SRCS: C++ files only compiled for CXX
 # VECGEOM_CUDA_SRCS: CUDA files (both from copies of common cpp->cu, and .cu)
-file(GLOB _createnuclei RELATIVE ${PROJECT_SOURCE_DIR} source/generated/CreateNuclei*.cpp)
 
 # Sources common to C++ and CUDA
 set(VECGEOM_COMMON_SRCS
-  #.. moved up for faster compilation
-  ${_createnuclei}
   source/UnplacedPolycone.cpp
   source/UnplacedPolyhedron.cpp
   source/UnplacedTet.cpp
@@ -612,16 +556,13 @@ if(VECGEOM_ENABLE_CUDA)
     source/SOA3D.cpp
     source/Vector.cpp)
 
-  list(APPEND VECGEOM_CPPONLY_SRCS
-    source/CudaManager.cpp
-    )
+  list(APPEND VECGEOM_CPPONLY_SRCS source/CudaManager.cpp)
 
   # Pure CUDA source files, which will be compiled together with the ones generated
   # from the dual-use .cpp files
   set(VECGEOM_CUDA_SRCS
     source/BVHManager.cu
     source/CudaManager.cu
-    source/CudaGlobalSymbols.cu
     source/backend/cuda/Interface.cpp
     )
 
@@ -665,7 +606,7 @@ if(VECGEOM_ENABLE_CUDA)
 endif()
 
 # - Additional sources for benchmarking
-if(VECGEOM_BENCHMARK)
+if(VECGEOM_TEST_BENCHMARK)
   list(APPEND VECGEOM_CPPONLY_SRCS
     source/benchmarking/NavigationBenchmarker.cpp
     source/benchmarking/BenchmarkResult.cpp
@@ -701,10 +642,9 @@ target_compile_features(vecgeom PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 #    flags that can be used.
 # 2. We have to use slightly awkward genexs when CUDA is enabled because VecGeom's
 #    CUDA library links to the C++ version. Thus its compile options are used by
-#    nvcc and may be unknown to it. CUDA 11 and newer support the -forward-unknown-to-host-compiler
-#    argument which CMake will apply automatically. CUDA 10 requires explicit forwarding
-#    of flags using -Xcompiler=. This argument is also supported by newer CUDA,
-#    so we use this form until VecGeom explicitly requires CUDA 11 as the minimum. 
+#    nvcc and may be unknown to it. CUDA 11 supports the -forward-unknown-to-host-compiler
+#    argument which CMake will apply automatically from CMake 3.17. To support
+#    CMake 3.16, explicitly forward flags using -Xcompiler=. 
 string(STRIP "${VECGEOM_COMPILATION_FLAGS}" __VECGEOM_COMPILE_OPTIONS)
 separate_arguments(__VECGEOM_COMPILE_OPTIONS)
 target_compile_options(vecgeom PUBLIC $<$<COMPILE_LANGUAGE:CXX>:${__VECGEOM_COMPILE_OPTIONS}>)
@@ -776,14 +716,14 @@ if(VECGEOM_ENABLE_CUDA)
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_link_libraries(${__vg_cuda_target} PUBLIC VecCore::VecCore vecgeom)
 
-    if(VECGEOM_BENCHMARK AND VECGEOM_ROOT)
+    if(VECGEOM_TEST_BENCHMARK AND VECGEOM_ROOT)
       # Benchmark stuff needs TVersionCheck
       target_link_libraries(${__vg_cuda_target} PUBLIC ROOT::Core)
     endif()
 
     # - Suppress stack size warnings from a couple of functions
     # NB: currently identified as needed at device link step, but this only works on 
-    # CMake 3.18 and newer (target_link_options 3.13, DEVICE_LINK from 3.18)
+    # CMake 3.18 and newer (for DEVICE_LINK)
     # TODO: find workaround for earlier versions
     # TODO: Check at CUDA compilation step
     if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.18.0)
@@ -797,7 +737,7 @@ if(VECGEOM_ROOT)
 endif()
 
 # build the libraries for GDML persistency
-if(GDML)
+if(VECGEOM_GDML)
   add_subdirectory(persistency/gdml)
 endif()
 
@@ -837,7 +777,7 @@ write_basic_package_version_file(VecGeomConfigVersion.cmake COMPATIBILITY AnyNew
 set(CONF_INCLUDE_DIR "${PROJECT_SOURCE_DIR}")
 set(PATH_VARS_ARG PATH_VARS CONF_INCLUDE_DIR)
 
-if(BUILTIN_VECCORE)
+if(VECGEOM_BUILTIN_VECCORE)
   set(VECCORE_PREFIX "${VecCore_ROOTDIR}")
   list(APPEND PATH_VARS_ARG VECCORE_PREFIX)
 endif()
@@ -853,7 +793,7 @@ export(EXPORT VecGeomTargets NAMESPACE VecGeom::)
 set(CONF_INCLUDE_DIR "${CMAKE_INSTALL_INCLUDEDIR}")
 set(PATH_VARS_ARG PATH_VARS CONF_INCLUDE_DIR)
 
-if(BUILTIN_VECCORE)
+if(VECGEOM_BUILTIN_VECCORE)
   set(VECCORE_PREFIX "${CMAKE_INSTALL_PREFIX}")
   list(APPEND PATH_VARS_ARG VECCORE_PREFIX)
 endif()

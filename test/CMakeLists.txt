@@ -55,13 +55,13 @@ endif()
 # Define executables
 ################################################################################
 # - Dedicated Benchmark tests
-if(VECGEOM_BENCHMARK)
+if(VECGEOM_TEST_BENCHMARK)
   add_subdirectory(benchmark)
 endif()
 
 ################################################################################
 # - Static Analysis tests
-if(STATIC_ANALYSIS)
+if(VECGEOM_TEST_STATIC_ANALYSIS)
   add_subdirectory(static_analysis)
 endif()
 
@@ -85,6 +85,7 @@ set(TEST_EXECUTABLES_CORE
   core/BooleanConvexityTest.cpp
   unit_tests/TestEstimateSurfaceArea.cpp
   unit_tests/TestVecGeomPolycone.cpp
+  unit_tests/TestNavStateIndex.cpp
   core/TestSExtru.cpp
   # to be enabled when running cleanly
   unit_tests/TestBooleans.cpp
@@ -100,7 +101,7 @@ set(TEST_EXECUTABLES_CORE
   core/CreateExtruded.cpp
   core/TestGeoManager.cpp)
 
-if(USE_INDEXEDNAVSTATES)
+if(VECGEOM_USE_INDEXEDNAVSTATES)
   list(APPEND TEST_EXECUTABLES_CORE core/TestNavigationState.cpp)
 endif()
 
@@ -136,7 +137,7 @@ if(VECGEOM_ROOT)
     ${PROJECT_SOURCE_DIR}/services/NavigationSpecializerTest.cpp
     ${PROJECT_SOURCE_DIR}/services/LibraryGenerator.cpp)
 
-  if(VECGEOM_BENCHMARK)
+  if(VECGEOM_TEST_BENCHMARK)
     list(APPEND TEST_EXECUTABLES_ROOT
       root/BenchmarkShapeFromROOTFile.cpp
       root/BenchmarkShapeFromROOTFile_WithVisualization.cpp
@@ -307,12 +308,12 @@ if(NOT VECGEOM_ENABLE_CUDA)
   list(APPEND TEST_EXECUTABLES_SHAPETESTER shape_tester/shape_testTessellated.cpp)
 endif()
 
-if(VECGEOM_BENCHMARK)
+if(VECGEOM_TEST_BENCHMARK)
   build_executables("${TEST_EXECUTABLES_SHAPETESTER}")
 endif()
 
 
-if(VALIDATION AND VECGEOM_ROOT)
+if(VECGEOM_TEST_VALIDATION AND VECGEOM_ROOT)
   macro(add_cmsshapevalidation_test TESTNAME SHAPEFILE)
     add_test(NAME ${TESTNAME} COMMAND bash -c "${PROJECT_SOURCE_DIR}/test/scripts/RunRandomValidation ${PROJECT_BINARY_DIR}/BenchmarkShapeFromROOTFile  ${CMAKE_CURRENT_BINARY_DIR}/cms2015.root  ${PROJECT_SOURCE_DIR}/test/cmstestdata/${SHAPEFILE}" )
   endmacro()

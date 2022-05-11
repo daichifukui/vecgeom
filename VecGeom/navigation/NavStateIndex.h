@@ -43,15 +43,12 @@ public:
   VECCORE_ATT_HOST_DEVICE
   NavStateIndex(NavIndex_t nav_ind = 0) { fNavInd = nav_ind; }
 
-  VECCORE_ATT_HOST_DEVICE
-  ~NavStateIndex() {}
-
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
   static unsigned char GetMaxLevel()
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    return vecgeom::globaldevicegeomdata::GetMaxDepth();
+    return vecgeom::globaldevicegeomdata::gMaxDepth;
 #else
     return (unsigned char)GeoManager::Instance().getMaxDepth();
 #endif
@@ -140,8 +137,8 @@ public:
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
     // checking here for NVCC_DEVICE since the global variable globaldevicegeomgata::gCompact...
     // is marked __device__ and can only be compiled within device compiler passes
-    assert(vecgeom::globaldevicegeomdata::GetNavIndex() != nullptr);
-    return &vecgeom::globaldevicegeomdata::GetNavIndex()[nav_ind];
+    assert(vecgeom::globaldevicegeomdata::gNavIndex != nullptr);
+    return &vecgeom::globaldevicegeomdata::gNavIndex[nav_ind];
 #else
 #ifndef VECCORE_CUDA
     assert(vecgeom::GeoManager::gNavIndex != nullptr);
@@ -166,8 +163,8 @@ public:
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
     // checking here for NVCC_DEVICE since the global variable globaldevicegeomgata::gCompact...
     // is marked __device__ and can only be compiled within device compiler passes
-    assert(vecgeom::globaldevicegeomdata::GetCompactPlacedVolBuffer() != nullptr);
-    return &vecgeom::globaldevicegeomdata::GetCompactPlacedVolBuffer()[index];
+    assert(vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer != nullptr);
+    return &vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer[index];
 #else
 #ifndef VECCORE_CUDA
     assert(vecgeom::GeoManager::gCompactPlacedVolBuffer == nullptr ||
@@ -231,7 +228,32 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  static void TopMatrixImpl(NavIndex_t nav_ind, Transformation3D &trans);
+  static void TopMatrixImpl(NavIndex_t nav_ind, Transformation3D &trans)
+  {
+    constexpr unsigned int kOffsetHasm = 2 * sizeof(NavIndex_t) + 1;
+
+    unsigned char hasm;
+    while (true) {
+      if (nav_ind == 0) return;
+      hasm            = *((unsigned char *)(NavIndAddr(nav_ind)) + kOffsetHasm);
+      bool has_matrix = (hasm & 0x04) > 0;
+      if (has_matrix) break;
+      auto t = *TopImpl(nav_ind)->GetTransformation();
+      t.MultiplyFromRight(trans);
+      trans   = t;
+      nav_ind = NavInd(nav_ind);
+    }
+
+    if ((hasm & 0x03) == 0) return;
+    bool has_trans           = (hasm & 0x02) > 0;
+    bool has_rot             = (hasm & 0x01) > 0;
+    auto nd                  = GetNdaughtersImpl(nav_ind);
+    const Precision *address = (Precision *)(NavIndAddr(nav_ind + 3 + nd + ((nd + 1) & 1)));
+    Transformation3D t;
+    t.Set(address, address + 3, has_trans, has_rot);
+    t.MultiplyFromRight(trans);
+    trans = t;
+  }
 
   VECCORE_ATT_HOST_DEVICE
   static Vector3D<Precision> GlobalToLocalImpl(NavIndex_t nav_ind, Vector3D<Precision> const &globalpoint)

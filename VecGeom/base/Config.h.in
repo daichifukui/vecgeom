@@ -7,7 +7,10 @@
 // Scalar/Vector Backend (only one can be defined)
 #cmakedefine VECGEOM_SCALAR
 #cmakedefine VECGEOM_VC
-#cmakedefine VECGEOM_FLOAT_PRECISION
+#cmakedefine VECGEOM_SINGLE_PRECISION
+#ifdef VECGEOM_SINGLE_PRECISION
+#define VECGEOM_FLOAT_PRECISION
+#endif
 
 // Other symbols that are added to VECGEOM_DEFINITIONS, and their activation rule
 
@@ -22,7 +25,10 @@
 
 // When QUADRILATERAL_ACCELERATION is ON (Maybe a VC dependence as well?)
 // Also, *seems* to only affect template functions in headers, so maybe choice is deferred?
-#cmakedefine VECGEOM_QUADRILATERALS_VC
+#cmakedefine VECGEOM_QUADRILATERAL_ACCELERATION
+#ifdef VECGEOM_QUADRILATERAL_ACCELERATION
+#define VECGEOM_QUADRILATERALS_VC
+#endif
 
 // When NO_SPECIALIZATION is ON
 // Pretty clear this affects API and ABI
@@ -45,11 +51,17 @@
 #cmakedefine VECGEOM_INPLACE_TRANSFORMATIONS
 
 // Defined when PLANESHELL is OFF
-#cmakedefine VECGEOM_PLANESHELL_DISABLE
+#cmakedefine VECGEOM_PLANESHELL
+#ifndef VECGEOM_PLANESHELL
+#define VECGEOM_PLANESHELL_DISABLE
+#endif
 
 // Navigation related...
 // When USE_CACHED_TRANSFORMATIONS is ON
-#cmakedefine VECGEOM_CACHED_TRANS
+#cmakedefine VECGEOM_USE_CACHED_TRANSFORMATIONS
+#ifdef VECGEOM_USE_CACHED_TRANSFORMATIONS 
+#define VECGEOM_CACHED_TRANS
+#endif
 
 // When USE_INDEXEDNAVSTATES is ON
 #cmakedefine VECGEOM_USE_INDEXEDNAVSTATES
@@ -62,10 +74,10 @@
 #cmakedefine VECGEOM_DISTANCE_DEBUG
 
 // When BENCHMARK is ON (NB: Not clear it's used at all in code)
-#cmakedefine VECGEOM_BENCHMARK
+#cmakedefine VECGEOM_TEST_BENCHMARK
 
 // When VTUNE is ON
-#cmakedefine VECGEOM_VTUNE
+#cmakedefine VECGEOM_TEST_VTUNE
 
 // When GDML id ON
 #cmakedefine VECGEOM_GDML

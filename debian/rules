@@ -3,26 +3,26 @@
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 
 # Use Vc only on amd64, arm, arm64 and i386, else Scalar
-ifeq (,$(filter $(DEB_TARGET_ARCH),amd64 arm arm64 i386))
-	BACKEND=Scalar
-else
-	BACKEND=Vc
+ifneq (,$(filter $(DEB_TARGET_ARCH),amd64 arm arm64 i386))
+	VECGEOM_BACKEND=Vc
 	VC_TARGET_ARCHITECTURE=-DTARGET_ARCHITECTURE=none
+else
+	VECGEOM_BACKEND=Scalar
 endif
 
 # Use x86 VC and SSE2 only on amd64
-ifeq (,$(filter $(DEB_TARGET_ARCH),amd64))
-	VECGEOM_VECTOR=empty
-else
+ifneq (,$(filter $(DEB_TARGET_ARCH),amd64))
 	VECGEOM_VECTOR=sse2
 	VC_TARGET_ARCHITECTURE=-DTARGET_ARCHITECTURE=x86-64
+else
+	VECGEOM_VECTOR=empty
 endif
 
 # Use Embree only on any-amd64
-ifeq (,$(filter $(DEB_TARGET_ARCH),amd64))
-	EMBREE=OFF
+ifneq (,$(filter $(DEB_TARGET_ARCH),amd64))
+	VECGEOM_EMBREE=ON
 else
-	EMBREE=ON
+	VECGEOM_EMBREE=OFF
 endif
 
 %:
@@ -34,7 +34,7 @@ override_dh_auto_configure:
 		-DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
 		-DBUILD_SHARED_LIBS=ON \
 		-DBUILD_TESTING=OFF \
-		-DGDML=ON \
-		-DEMBREE=$(EMBREE) \
+		-DVECGEOM_GDML=ON \
+		-DVECGEOM_EMBREE=$(VECGEOM_EMBREE) \
 		-DVECGEOM_VECTOR=$(VECGEOM_VECTOR) \
-		-DBACKEND=$(BACKEND) $(VC_TARGET_ARCHITECTURE)
+		-DVECGEOM_BACKEND=$(VECGEOM_BACKEND) $(VC_TARGET_ARCHITECTURE)

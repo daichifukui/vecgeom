@@ -1,3 +1,9 @@
+vecgeom (1.2.0+dfsg-1) unstable; urgency=medium
+
+  * New upstream version 1.2.0+dfsg
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Wed, 11 May 2022 21:43:24 +0200
+
 vecgeom (1.1.20+dfsg-2) unstable; urgency=medium
 
   * Add vecgeom-dev package again for annoing CMake build files

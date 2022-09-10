@@ -7,6 +7,7 @@ Build-Depends:
  debhelper-compat (= 13),
  cmake,
  libembree-dev [any-amd64],
+ libtbb-dev [any-amd64],
  libxerces-c-dev,
  vc-dev [any-amd64 any-arm any-arm64 any-i386],
  veccore-dev,
@@ -57,6 +58,7 @@ Package: libvecgeom1.2
 Architecture: any
 Multi-Arch: same
 Depends:
+ sse4.2-support ,
  ${misc:Depends},
  ${shlibs:Depends},
 Description: geometry library for particle-detector simulation
@@ -85,6 +87,7 @@ Package: libvgdml1.2
 Architecture: any
 Multi-Arch: same
 Depends:
+ sse4.2-support,
  ${misc:Depends},
  ${shlibs:Depends},
 Description: GDML interoperability library for VecGeom

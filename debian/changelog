@@ -1,3 +1,11 @@
+vecgeom (1.2.0+dfsg-2) unstable; urgency=medium
+
+  * Revert back to C++17
+  * Add libtbb-dev to b-d to fix temporary FTBFS (original bug is in src:embree)
+  * Build with SSE4.2 on amd64
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Sat, 10 Sep 2022 13:43:42 +0200
+
 vecgeom (1.2.0+dfsg-1) unstable; urgency=medium
 
   * New upstream version 1.2.0+dfsg

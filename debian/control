@@ -7,7 +7,6 @@ Build-Depends:
  debhelper-compat (= 13),
  cmake,
  libembree-dev [any-amd64],
- libtbb-dev [any-amd64],
  libxerces-c-dev,
  vc-dev [any-amd64 any-arm any-arm64 any-i386],
  veccore-dev,
@@ -58,9 +57,9 @@ Package: libvecgeom1.2
 Architecture: any
 Multi-Arch: same
 Depends:
- sse4.2-support ,
  ${misc:Depends},
  ${shlibs:Depends},
+ sse4.2-support [any-amd64],
 Description: geometry library for particle-detector simulation
  VecGeom is a vectorized geometry modeller library with hit-detection features
  as needed by particle detector simulation at the LHC and beyond.
@@ -87,9 +86,9 @@ Package: libvgdml1.2
 Architecture: any
 Multi-Arch: same
 Depends:
- sse4.2-support,
  ${misc:Depends},
  ${shlibs:Depends},
+ sse4.2-support [any-amd64],
 Description: GDML interoperability library for VecGeom
  VecGeom is a vectorized geometry modeller library with hit-detection features
  as needed by particle detector simulation at the LHC and beyond.

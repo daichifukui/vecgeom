@@ -1,3 +1,9 @@
+vecgeom (1.2.0+dfsg-3) unstable; urgency=medium
+
+  * Fix SSE4.2 dependence on non-amd64 systems
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Wed, 09 Nov 2022 23:16:06 +0100
+
 vecgeom (1.2.0+dfsg-2) unstable; urgency=medium
 
   * Revert back to C++17

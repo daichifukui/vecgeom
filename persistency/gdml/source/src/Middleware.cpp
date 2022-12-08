@@ -17,11 +17,14 @@
 #include "VecGeom/volumes/UnplacedOrb.h"
 #include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/volumes/UnplacedTube.h"
+#include "VecGeom/volumes/UnplacedEllipticalTube.h"
 #include "VecGeom/volumes/UnplacedCone.h"
+#include "VecGeom/volumes/UnplacedEllipticalCone.h"
 #include "VecGeom/volumes/UnplacedPolycone.h"
 #include "VecGeom/volumes/UnplacedPolyhedron.h"
 #include "VecGeom/volumes/UnplacedTorus2.h"
 #include "VecGeom/volumes/UnplacedSphere.h"
+#include "VecGeom/volumes/UnplacedEllipsoid.h"
 #include "VecGeom/volumes/UnplacedParallelepiped.h"
 #include "VecGeom/volumes/UnplacedTrd.h"
 #include "VecGeom/volumes/UnplacedParaboloid.h"
@@ -593,10 +596,14 @@ bool Middleware::processSolid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
       return processBox(aDOMNode);
     } else if (name == "tube") {
       return processTube(aDOMNode);
+    } else if (name == "eltube") {
+      return processElTube(aDOMNode);
     } else if (name == "cutTube") {
       return processCutTube(aDOMNode);
     } else if (name == "cone") {
       return processCone(aDOMNode);
+    } else if (name == "elcone") {
+      return processElCone(aDOMNode);
     } else if (name == "polycone") {
       return processPolycone(aDOMNode);
     } else if (name == "polyhedra") {
@@ -605,6 +612,8 @@ bool Middleware::processSolid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
       return processTorus(aDOMNode);
     } else if (name == "sphere") {
       return processSphere(aDOMNode);
+    } else if (name == "ellipsoid") {
+      return processEllipsoid(aDOMNode);
     } else if (name == "para") {
       return processParallelepiped(aDOMNode);
     } else if (name == "trd") {
@@ -735,6 +744,22 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTube(
   return anUnplacedTubePtr;
 }
 
+const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processElTube(
+    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+{
+  if (debug) {
+    std::cout << "Middleware::processElTube: processing: " << Helper::GetNodeInformation(aDOMNode) << std::endl;
+  }
+  auto const *const attributes = aDOMNode->getAttributes();
+  auto const lengthMultiplier  = GetLengthMultiplier(aDOMNode);
+  DECLAREANDGETLENGTVAR(dx)
+  DECLAREANDGETLENGTVAR(dy)
+  DECLAREANDGETLENGTVAR(dz)
+  auto const anUnplacedEllipticalTubePtr = vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<
+      vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedEllipticalTube>(dx, dy, dz);
+  return anUnplacedEllipticalTubePtr;
+}
+
 const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processCutTube(
     XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
@@ -789,6 +814,23 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processCone(
       vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedCone>(
           rmin1, rmax1, rmin2, rmax2, halfz, startphi, deltaphi);
   return anUnplacedConePtr;
+}
+
+const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processElCone(
+    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+{
+  if (debug) {
+    std::cout << "Middleware::processElCone: processing: " << Helper::GetNodeInformation(aDOMNode) << std::endl;
+  }
+  auto const *const attributes = aDOMNode->getAttributes();
+  auto const lengthMultiplier  = GetLengthMultiplier(aDOMNode);
+  DECLAREANDGETLENGTVAR(dx)
+  DECLAREANDGETLENGTVAR(dy)
+  DECLAREANDGETLENGTVAR(zmax)
+  DECLAREANDGETLENGTVAR(zcut)
+  auto const anUnplacedEllipticalConePtr = vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<
+      vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedEllipticalCone>(dx, dy, zmax, zcut);
+  return anUnplacedEllipticalConePtr;
 }
 
 const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolycone(
@@ -901,6 +943,25 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processSpher
       vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedSphere>(
           rmin, rmax, startphi, deltaphi, starttheta, deltatheta);
   return anUnplacedSpherePtr;
+}
+
+const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processEllipsoid(
+    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+{
+  if (debug) {
+    std::cout << "Middleware::processEllipsoid: processing: " << Helper::GetNodeInformation(aDOMNode) << std::endl;
+  }
+  auto const *const attributes = aDOMNode->getAttributes();
+  auto const lengthMultiplier  = GetLengthMultiplier(aDOMNode);
+  DECLAREANDGETLENGTVAR(ax)
+  DECLAREANDGETLENGTVAR(by)
+  DECLAREANDGETLENGTVAR(cz)
+  DECLAREANDGETLENGTVAR(zcut1)
+  DECLAREANDGETLENGTVAR(zcut2)
+  auto const anUnplacedEllipsoidPtr =
+      vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedEllipsoid>(
+          ax, by, cz, zcut1, zcut2);
+  return anUnplacedEllipsoidPtr;
 }
 
 const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processParallelepiped(
@@ -1135,7 +1196,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processExtru
         ys.push_back(y);
       } else if (theChildNodeName == "section") {
         // FIXME warn about unsupported attributes
-        auto const z = lengthMultiplier * GetDoubleAttribute("z", childAttributes);
+        auto const z = lengthMultiplier * GetDoubleAttribute("zPosition", childAttributes);
         zs.push_back(z);
       }
     }

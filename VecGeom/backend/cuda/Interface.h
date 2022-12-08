@@ -4,6 +4,7 @@
 #ifndef VECGEOM_BACKEND_CUDA_INTERFACE_H_
 #define VECGEOM_BACKEND_CUDA_INTERFACE_H_
 
+#include "VecGeom/base/Config.h"
 #include "VecGeom/base/Global.h"
 
 #ifdef VECGEOM_ENABLE_CUDA
@@ -114,6 +115,8 @@ cudaError_t CudaCopyFromDeviceAsync(void *tgt, void const * src, unsigned size, 
 cudaError_t CudaFree(void *ptr);
 
 cudaError_t CudaDeviceSetStackLimit(unsigned size);
+
+cudaError_t CudaDeviceSetHeapLimit(unsigned size);
 
 template <typename Type>
 Type *AllocateOnDevice()

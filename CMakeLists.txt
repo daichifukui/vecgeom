@@ -5,7 +5,7 @@ include(cmake/modules/RecordCmdLine.cmake)
 include(ExternalProject)
 
 project(VecGeom
-  VERSION 1.2.0
+  VERSION 1.2.1
   DESCRIPTION "Vectorized geometry library for particle-detector simulation"
   HOMEPAGE_URL "https://gitlab.cern.ch/VecGeom/VecGeom"
   LANGUAGES C CXX)
@@ -517,16 +517,15 @@ set(VECGEOM_COMMON_SRCS
 
   source/MessageLogger.cpp
 
-  services/NavigationSpecializer.cpp
+  source/NavigationSpecializer.cpp
 
+  source/MarchingCubes.cpp
   source/ResultComparator.cpp
   source/ReducedPolycone.cpp
   source/Utils3D.cpp
   source/SolidMesh.cpp)
 
 set(VECGEOM_CPPONLY_SRCS
-  test/shape_tester/ShapeTester.cpp
-  test/shape_tester/ConventionChecker.cpp
   source/GeoManager.cpp
   source/CppExporter.cpp)
 
@@ -542,9 +541,7 @@ if(VECGEOM_ROOT)
   list(APPEND VECGEOM_COMMON_SRCS source/RootGeoManager.cpp)
   list(APPEND VECGEOM_CPPONLY_SRCS
     source/PlacedRootVolume.cpp
-    source/UnplacedRootVolume.cpp
-    source/ShapeDebugger.cpp
-    source/Visualizer.cpp)
+    source/UnplacedRootVolume.cpp)
 endif()
 
 # Copy all source files to .cu-files in order for NVCC to compile them as CUDA
@@ -574,6 +571,7 @@ if(VECGEOM_ENABLE_CUDA)
     Medium
     G4GeoManager
     RootGeoManager
+    MarchingCubes
     NavigationSpecializer
     ResultComparator
     UnplacedTessellated
@@ -603,20 +601,6 @@ if(VECGEOM_ENABLE_CUDA)
       list(APPEND VECGEOM_CUDA_SRCS ${SRC_FILE_CU})
     endif()
   endforeach()
-endif()
-
-# - Additional sources for benchmarking
-if(VECGEOM_TEST_BENCHMARK)
-  list(APPEND VECGEOM_CPPONLY_SRCS
-    source/benchmarking/NavigationBenchmarker.cpp
-    source/benchmarking/BenchmarkResult.cpp
-    source/benchmarking/Benchmarker.cpp
-    source/benchmarking/VolumePointers.cpp)
-
-  list(APPEND VECGEOM_CUDA_SRCS
-    source/benchmarking/Benchmarker.cu
-    source/benchmarking/NavigationBenchmarker.cu
-    test/benchmark/TestNavIndex.cu)
 endif()
 
 ################################################################################
@@ -716,7 +700,7 @@ if(VECGEOM_ENABLE_CUDA)
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_link_libraries(${__vg_cuda_target} PUBLIC VecCore::VecCore vecgeom)
 
-    if(VECGEOM_TEST_BENCHMARK AND VECGEOM_ROOT)
+    if(VECGEOM_ROOT)
       # Benchmark stuff needs TVersionCheck
       target_link_libraries(${__vg_cuda_target} PUBLIC ROOT::Core)
     endif()
@@ -818,7 +802,7 @@ install(EXPORT VecGeomTargets
 find_package(Doxygen)
 if(DOXYGEN_FOUND)
   set(DOXYFILE_OUTPUT_DIR  ${PROJECT_BINARY_DIR}/doxygen)
-  foreach(d doc/doxygen VecGeom persistency scripts source services)
+  foreach(d doc/doxygen VecGeom persistency scripts source)
     if(NOT EXISTS ${PROJECT_SOURCE_DIR}/${d})
       message(SEND_ERROR "Doxygen configured wrongly: The path ${d} doesn't exist in ${PROJECT_SOURCE_DIR}.")
     endif()

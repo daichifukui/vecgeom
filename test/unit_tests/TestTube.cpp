@@ -239,9 +239,11 @@ bool TestTubs()
   // std::cout<<"Dist=t3.DistanceToOut((0,10,0),vx) = "<<Dist<<std::endl;
   assert(ApproxEqual<Precision>(Dist, 0));
 
-  Dist = t3.DistanceToOut(Vec_t(0.5, 10, 0), vx);
+  Dist = t3.DistanceToOut(Vec_t(0.5, 10, 0), vx); // checking an outside point
+  assert(t3.Inside(Vec_t(0.5, 10, 0))==vecgeom::EInside::kOutside);
   // std::cout<<"Dist=t3.DistanceToOut((0.5,10,0),vx) = "<<Dist<<std::endl;
-  assert(ApproxEqual<Precision>(Dist, 48.489795));
+  // assert(ApproxEqual<Precision>(Dist, 48.489795)); // distance  can't be positive, buggy test case
+  assert(Dist < 0.);
 
   Dist = t3.DistanceToOut(Vec_t(-0.5, 9, 0), vx);
   // std::cout<<"Dist=t3.DistanceToOut((-0.5,9,0),vx) = "<<Dist<<std::endl;

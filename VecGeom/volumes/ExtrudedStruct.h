@@ -4,6 +4,8 @@
 #ifndef VECGEOM_EXTRUDED_STRUCT_H
 #define VECGEOM_EXTRUDED_STRUCT_H
 
+#include "VecGeom/base/Config.h"
+
 #include "VecGeom/volumes/PolygonalShell.h"
 #include "VecGeom/volumes/TessellatedStruct.h"
 
@@ -202,6 +204,7 @@ public:
         i3 = (i3 + 1) % vtx.size();
         counter++;
         assert(counter < nvertices && "Triangulation failed");
+        (void)counter; // silence unused variable warnings in release builds
       }
       bool good = true;
       // Check if any of the remaining vertices are in the ear

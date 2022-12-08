@@ -37534,7 +37534,7 @@
   <solids>
     <box name="world_box" x="220" y="220" z="620" lunit="cm"/>
     <tube name="Pix0x1" rmin="2.5" rmax="20" z="366" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
-    <tube name="Pix70x1" rmin="2.5" rmax="20" z="134" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
+    <tube name="Pix70x1" rmin="2.5" rmax="20" z="124" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
     <tube name="Pix7_L20x1" rmin="2.5" rmax="20" z="0.6" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
     <box name="M7_20x1" x="1.68" y="7.2" z="0.03" lunit="cm"/>
     <tube name="Pix7_L40x1" rmin="2.5" rmax="20" z="0.6" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
@@ -37558,7 +37558,7 @@
     <box name="M8_60x1" x="1.68" y="7.2" z="0.03" lunit="cm"/>
     <tube name="Pix8_L80x1" rmin="16.7" rmax="17.7" z="100" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
     <box name="M8_80x1" x="1.68" y="7.2" z="0.03" lunit="cm"/>
-    <tube name="Pix90x1" rmin="2.5" rmax="20" z="134" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
+    <tube name="Pix90x1" rmin="2.5" rmax="20" z="124" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
     <tube name="Pix9_L20x1" rmin="2.5" rmax="20" z="0.6" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>
     <box name="M9_20x1" x="1.68" y="7.2" z="0.03" lunit="cm"/>
     <tube name="Pix9_L40x1" rmin="2.5" rmax="20" z="0.6" startphi="0" deltaphi="360" aunit="deg" lunit="cm"/>

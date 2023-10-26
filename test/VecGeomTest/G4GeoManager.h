@@ -20,13 +20,12 @@ error: no matching function for call to ‘CLHEP::Hep3Vector::Hep3Vector(<unreso
 #ifndef VECGEOM_G4GEOMANAGER_H_
 #define VECGEOM_G4GEOMANAGER_H_
 
-#if defined(VECGEOM_GEANT4)
+#include "VecGeom/base/Config.h"
 
 class G4Navigator;
 class G4VPhysicalVolume;
 
 #include "VecGeom/base/Global.h"
-#include "G4GDMLParser.hh"
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
@@ -75,9 +74,7 @@ private:
   // default private constructor
   G4GeoManager();
 };
-}
-} // end namespaces
-
-#endif // VECGEOM_GEANT4
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif /* VECGEOM_G4GEOMANAGER_H_ */

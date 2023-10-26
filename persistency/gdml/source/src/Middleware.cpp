@@ -21,6 +21,7 @@
 #include "VecGeom/volumes/UnplacedCone.h"
 #include "VecGeom/volumes/UnplacedEllipticalCone.h"
 #include "VecGeom/volumes/UnplacedPolycone.h"
+#include "VecGeom/volumes/UnplacedGenericPolycone.h"
 #include "VecGeom/volumes/UnplacedPolyhedron.h"
 #include "VecGeom/volumes/UnplacedTorus2.h"
 #include "VecGeom/volumes/UnplacedSphere.h"
@@ -65,6 +66,7 @@ constexpr bool debug = true;
 #else
 constexpr bool debug = false;
 #endif
+
 // a container with simple solids description (fixed number of attributes, no loops), generated from the schema
 auto const gdmlSolids = std::map<std::string, std::vector<std::string>>{
     {"multiUnion", {}},
@@ -113,6 +115,9 @@ T GetAttribute(std::string const &attrName, XERCES_CPP_NAMESPACE_QUALIFIER DOMNa
 
 std::array<double, 9> makeRotationMatrixFromCartesianAngles(double x, double y, double z)
 {
+  // besides being faster, omitting this special case returns an "identity" matrix with r[2] = -0
+  if (x == 0 && y == 0 && z == 0) return {{1, 0, 0, 0, 1, 0, 0, 0, 1}};
+
   auto const s1 = -std::sin(x);
   auto const c1 = std::cos(x);
   auto const s2 = -std::sin(y);
@@ -305,7 +310,7 @@ bool Middleware::processIsotope(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aD
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procIsotope Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       auto const *const childAttributes = it->getAttributes();
@@ -341,7 +346,7 @@ bool Middleware::processElement(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aD
   }
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procElement Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       auto const *const childAttributes = it->getAttributes();
@@ -380,7 +385,7 @@ bool Middleware::processMaterial(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *a
   }
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procMaterial Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       auto const *const childAttributes = it->getAttributes();
@@ -423,6 +428,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
   }
   vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *firstSolid  = nullptr;
   vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *secondSolid = nullptr;
+  std::string name1st, name2nd;
   vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> position;
   vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> rotation;
 
@@ -437,7 +443,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
     }
     auto const theChildNodeName = Helper::Transcode(it->getNodeName());
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procBoolean Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (theChildNodeName == "first") {
       auto const solidName = GetAttribute("ref", aDOMElement->getAttributes());
@@ -449,6 +455,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
       } else {
         if (debug) std::cout << "Found solid " << solidName << std::endl;
         firstSolid = foundSolid->second;
+        name1st    = solidName;
       }
     } else if (theChildNodeName == "second") {
       auto const solidName = GetAttribute("ref", aDOMElement->getAttributes());
@@ -459,6 +466,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
       } else {
         if (debug) std::cout << "Found solid " << solidName << std::endl;
         secondSolid = foundSolid->second;
+        name2nd     = solidName;
       }
     } else if (theChildNodeName == "positionref") {
       auto const positionName = GetAttribute("ref", aDOMElement->getAttributes());
@@ -490,9 +498,9 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
   }
   auto const r              = makeRotationMatrixFromCartesianAngles(rotation.x(), rotation.y(), rotation.z());
   auto const transformation = vecgeom::VECGEOM_IMPL_NAMESPACE::Transformation3D(
-      position.x(), position.y(), position.z(), r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
-  auto const logicFirstVolume  = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume("", firstSolid);
-  auto const logicSecondVolume = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume("", secondSolid);
+      position.x(), position.y(), position.z(), r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]);
+  auto const logicFirstVolume  = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(name1st.c_str(), firstSolid);
+  auto const logicSecondVolume = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(name2nd.c_str(), secondSolid);
   auto *placedFirstSolidPtr    = logicFirstVolume->Place();
   auto *placedSecondSolidPtr   = logicSecondVolume->Place(&transformation);
 
@@ -511,7 +519,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processMulti
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procMultiUnion Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       placedNodes.emplace_back(processMultiUnionNode(it));
@@ -547,7 +555,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VPlacedVolume const *Middleware::processMultiUn
     }
     auto const theChildNodeName = Helper::Transcode(it->getNodeName());
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procMultiUnNode Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (theChildNodeName == "solid") {
       auto const solidName = GetAttribute("ref", aDOMElement->getAttributes());
@@ -606,6 +614,8 @@ bool Middleware::processSolid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
       return processElCone(aDOMNode);
     } else if (name == "polycone") {
       return processPolycone(aDOMNode);
+    } else if (name == "genericPolycone") {
+      return processGenPolycone(aDOMNode);
     } else if (name == "polyhedra") {
       return processPolyhedron(aDOMNode);
     } else if (name == "torus") {
@@ -679,14 +689,10 @@ double Middleware::GetLengthMultiplier(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
   auto const unitTag           = (nodeName == "position") ? "unit" : (nodeName == "auxiliary") ? "auxunit" : "lunit";
   auto const unit              = GetAttribute(unitTag, attributes);
   // if no unit attribute is specified, the default is mm
-  auto const lengthMultiplier =
-      (unit == "mm")
-          ? mm
-          : (unit == "m")
-                ? 1e3 * mm
-                : (unit == "km")
-                      ? 1e6 * mm
-                      : (unit == "um") ? 1e-3 * mm
+  auto const lengthMultiplier = (unit == "mm")   ? mm
+                                : (unit == "m")  ? 1e3 * mm
+                                : (unit == "km") ? 1e6 * mm
+                                : (unit == "um") ? 1e-3 * mm
                                 : (unit == "nm") ? 1e-6 * mm
                                 : (unit == "cm") ? 10 * mm
                                                  : mm; // TODO more units
@@ -824,8 +830,8 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processElCon
   }
   auto const *const attributes = aDOMNode->getAttributes();
   auto const lengthMultiplier  = GetLengthMultiplier(aDOMNode);
-  DECLAREANDGETLENGTVAR(dx)
-  DECLAREANDGETLENGTVAR(dy)
+  DECLAREANDGETPLAINVAR(dx)
+  DECLAREANDGETPLAINVAR(dy)
   DECLAREANDGETLENGTVAR(zmax)
   DECLAREANDGETLENGTVAR(zcut)
   auto const anUnplacedEllipticalConePtr = vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<
@@ -850,7 +856,7 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolyc
   std::vector<Precision> zs;
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procPolycone Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       attributes = it->getAttributes();
@@ -866,6 +872,38 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolyc
       vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedPolycone>(
           startphi, deltaphi, zs.size(), zs.data(), rmins.data(), rmaxs.data());
   return anUnplacedPolyconePtr;
+}
+
+const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processGenPolycone(
+    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+{
+  using vecgeom::Precision;
+  if (debug) {
+    std::cout << "Middleware::processGenPolycone: processing: " << Helper::GetNodeInformation(aDOMNode) << std::endl;
+  }
+  auto const *attributes      = aDOMNode->getAttributes();
+  auto const lengthMultiplier = GetLengthMultiplier(aDOMNode);
+  auto const angleMultiplier  = GetAngleMultiplier(aDOMNode);
+  DECLAREANDGETANGLEVAR(startphi)
+  DECLAREANDGETANGLEVAR(deltaphi) // FIXME the default value is not 0
+  std::vector<Precision> rvec;
+  std::vector<Precision> zvec;
+  for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
+    if (debug) {
+      std::cout << "procPolycone Child: " << Helper::GetNodeInformation(it) << std::endl;
+    }
+    if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
+      attributes = it->getAttributes();
+      DECLAREANDGETLENGTVAR(r)
+      DECLAREANDGETLENGTVAR(z)
+      rvec.push_back(r);
+      zvec.push_back(z);
+    }
+  }
+  auto const anUnplacedGenericPolyconePtr = vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<
+      vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedGenericPolycone>(startphi, deltaphi, rvec.size(), rvec.data(),
+                                                                zvec.data());
+  return anUnplacedGenericPolyconePtr;
 }
 
 const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolyhedron(
@@ -886,7 +924,7 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolyh
   std::vector<Precision> zs;
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procPolyhedr Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       attributes = it->getAttributes();
@@ -936,7 +974,7 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processSpher
   DECLAREANDGETLENGTVAR(rmin)
   DECLAREANDGETLENGTVAR(rmax)
   DECLAREANDGETANGLEVAR(startphi)
-  DECLAREANDGETANGLEVAR(deltaphi) // FIXME the default value is not 0
+  DECLAREANDGETANGLEVAR(deltaphi)   // FIXME the default value is not 0
   DECLAREANDGETANGLEVAR(starttheta)
   DECLAREANDGETANGLEVAR(deltatheta) // FIXME the default value is not 0
   auto const anUnplacedSpherePtr =
@@ -1053,24 +1091,23 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processGenTr
   }
   auto const *const attributes = aDOMNode->getAttributes();
   auto const lengthMultiplier  = GetLengthMultiplier(aDOMNode);
-  DECLAREANDGETPLAINVAR(v1x)
-  DECLAREANDGETPLAINVAR(v1y)
-  DECLAREANDGETPLAINVAR(v2x)
-  DECLAREANDGETPLAINVAR(v2y)
-  DECLAREANDGETPLAINVAR(v3x)
-  DECLAREANDGETPLAINVAR(v3y)
-  DECLAREANDGETPLAINVAR(v4x)
-  DECLAREANDGETPLAINVAR(v4y)
-  DECLAREANDGETPLAINVAR(v5x)
-  DECLAREANDGETPLAINVAR(v5y)
-  DECLAREANDGETPLAINVAR(v6x)
-  DECLAREANDGETPLAINVAR(v6y)
-  DECLAREANDGETPLAINVAR(v7x)
-  DECLAREANDGETPLAINVAR(v7y)
-  DECLAREANDGETPLAINVAR(v8x)
-  DECLAREANDGETPLAINVAR(v8y)
+  DECLAREANDGETLENGTVAR(v1x)
+  DECLAREANDGETLENGTVAR(v1y)
+  DECLAREANDGETLENGTVAR(v2x)
+  DECLAREANDGETLENGTVAR(v2y)
+  DECLAREANDGETLENGTVAR(v3x)
+  DECLAREANDGETLENGTVAR(v3y)
+  DECLAREANDGETLENGTVAR(v4x)
+  DECLAREANDGETLENGTVAR(v4y)
+  DECLAREANDGETLENGTVAR(v5x)
+  DECLAREANDGETLENGTVAR(v5y)
+  DECLAREANDGETLENGTVAR(v6x)
+  DECLAREANDGETLENGTVAR(v6y)
+  DECLAREANDGETLENGTVAR(v7x)
+  DECLAREANDGETLENGTVAR(v7y)
+  DECLAREANDGETLENGTVAR(v8x)
+  DECLAREANDGETLENGTVAR(v8y)
   DECLAREANDGETLENGTVAR(dz)
-
   std::vector<Precision> verticesx;
   std::vector<Precision> verticesy;
   verticesx.push_back(v1x);
@@ -1091,7 +1128,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processGenTr
   verticesy.push_back(v8y);
   auto const anUnplacedGenTrapPtr =
       vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedGenTrap>(
-          verticesx.data() , verticesy.data() , dz);
+          verticesx.data(), verticesy.data(), dz);
   return anUnplacedGenTrapPtr;
 }
 
@@ -1120,10 +1157,11 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processHype(
   }
   auto const *const attributes = aDOMNode->getAttributes();
   auto const lengthMultiplier  = GetLengthMultiplier(aDOMNode);
+  auto const angleMultiplier   = GetAngleMultiplier(aDOMNode);
   DECLAREANDGETLENGTVAR(rmin)
   DECLAREANDGETLENGTVAR(rmax)
-  DECLAREANDGETPLAINVAR(inst)
-  DECLAREANDGETPLAINVAR(outst)
+  DECLAREANDGETANGLEVAR(inst)
+  DECLAREANDGETANGLEVAR(outst)
   DECLAREANDGETLENGTVAR(z)
   DECLAREHALF(z)
   auto const anUnplacedHypePtr =
@@ -1143,7 +1181,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processTesse
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procTessel Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       processFacet(it, *anUnplacedTessellatedPtr);
@@ -1184,7 +1222,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processExtru
   std::vector<Precision> zs; // only first two are used, scaling factor and offset are not supported
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procExtru Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       auto const theChildNodeName       = Helper::Transcode(it->getNodeName());
@@ -1217,7 +1255,7 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processScale
   vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> scale(1., 1., 1.);
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procScaledShape Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (it->getNodeType() == XERCES_CPP_NAMESPACE_QUALIFIER DOMNode::ELEMENT_NODE) {
       auto const theChildNodeName = Helper::Transcode(it->getNodeName());
@@ -1301,11 +1339,11 @@ bool Middleware::processLogicVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const
     }
     auto const theChildNodeName = Helper::Transcode(it->getNodeName());
     if (debug) {
-      std::cout << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cout << "procLogVol Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     if (theChildNodeName == "solidref") {
       auto const solidName = GetAttribute("ref", aDOMElement->getAttributes());
-      if (debug) std::cout << "volume " << volumeName << " refernces solid " << solidName << std::endl;
+      if (debug) std::cout << "volume " << volumeName << " references solid " << solidName << std::endl;
 
       auto foundSolid = unplacedVolumeMap.find(solidName);
       if (foundSolid == unplacedVolumeMap.end()) {
@@ -1348,11 +1386,11 @@ bool Middleware::processLogicVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const
       }
     } else if (theChildNodeName == "physvol") {
       auto const success = processPhysicalVolume(aDOMElement, logicVolume);
-      if(!success) return false;     
+      if (!success) return false;
     } else if (theChildNodeName == "auxiliary") {
       Auxiliary aux;
       auto const success = processAuxiliary(aDOMElement, aux);
-      if(!success) {
+      if (!success) {
         std::cout << "processLogicVolume: Could not process auxiliary tag in volume: " << volumeName << std::endl;
         return false;
       }
@@ -1364,7 +1402,7 @@ bool Middleware::processLogicVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const
 }
 
 bool Middleware::processPhysicalVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode,
-                                                          vecgeom::LogicalVolume *motherLogical)
+                                       vecgeom::LogicalVolume *motherLogical)
 {
   if (debug) {
     std::cout << "Middleware::processPhysicalVolume: processing: " << Helper::GetNodeInformation(aDOMNode) << std::endl;
@@ -1374,7 +1412,7 @@ bool Middleware::processPhysicalVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
   vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> rotation;
   vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> scale(1, 1, 1);
   auto const *const attributes = aDOMNode->getAttributes();
-  auto const PVname            = GetAttribute("name", attributes);
+  std::string PVname           = GetAttribute("name", attributes);
   DECLAREANDGETINTVAR(copynumber);
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
@@ -1387,7 +1425,7 @@ bool Middleware::processPhysicalVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
       continue;
     }
     if (debug) {
-      std::cerr << "Child: " << Helper::GetNodeInformation(it) << std::endl;
+      std::cerr << "procPhysVol Child: " << Helper::GetNodeInformation(it) << std::endl;
     }
     auto const theChildNodeName = Helper::Transcode(it->getNodeName());
     if (theChildNodeName == "volumeref") {
@@ -1395,10 +1433,10 @@ bool Middleware::processPhysicalVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
       logicalVolume =
           vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::Instance().FindLogicalVolume(logicalVolumeName.c_str());
       if (!logicalVolume) {
-        std::cout << "Middleware::processPhysicalVolume: could not find volume " << logicalVolumeName << std::endl;
+        std::cerr << "Middleware::processPhysicalVolume: could not find volume " << logicalVolumeName << std::endl;
         return false;
       } else {
-        if (debug) std::cout << "Middleware::processPhysicalVolume: found volume " << logicalVolumeName << std::endl;
+        if (debug) std::cerr << "Middleware::processPhysicalVolume: found volume " << logicalVolumeName << std::endl;
       }
     } else if (theChildNodeName == "position") {
       auto const positionName = GetAttribute("name", aDOMElement->getAttributes());
@@ -1425,8 +1463,8 @@ bool Middleware::processPhysicalVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
         return false;
       }
     } else if (theChildNodeName == "scaleref") {
-      auto const scaleName    = GetAttribute("ref", aDOMElement->getAttributes());
-      scale                   = scaleMap[scaleName];
+      auto const scaleName = GetAttribute("ref", aDOMElement->getAttributes());
+      scale                = scaleMap[scaleName];
     } else if (theChildNodeName == "positionref") {
       auto const positionName = GetAttribute("ref", aDOMElement->getAttributes());
       position                = positionMap[positionName];
@@ -1441,9 +1479,15 @@ bool Middleware::processPhysicalVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
     }
   }
   if (!logicalVolume) return false;
-  auto const r              = makeRotationMatrixFromCartesianAngles(rotation.x(), rotation.y(), rotation.z());
-  vecgeom::Transformation3D transformation(position.x(), position.y(), position.z(),
-                                           r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+  auto const r = makeRotationMatrixFromCartesianAngles(rotation.x(), rotation.y(), rotation.z());
+  vecgeom::Transformation3D transformation(position.x(), position.y(), position.z(), r[0], r[1], r[2], r[3], r[4], r[5],
+                                           r[6], r[7], r[8]);
+
+  // make sure PVname is not empty
+  if (PVname == "") {
+    PVname.append(logicalVolume->GetName());
+    PVname.append("_PV");
+  }
   bool success = ReflFactory::Instance().Place(transformation, scale, PVname, logicalVolume, motherLogical, copynumber);
   return success;
 }
@@ -1518,7 +1562,9 @@ bool Middleware::processWorld(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
     return false;
   } else {
     if (debug) std::cout << "Middleware::processWorld: found world volume " << logicalVolumeName << std::endl;
-    auto placedWorld = logicalVolume->Place(); // TODO use the setup name
+    std::string PVname(logicalVolumeName);
+    PVname.append("_PV");
+    auto placedWorld = logicalVolume->Place(PVname.c_str()); // TODO use the setup name
     vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::Instance().RegisterPlacedVolume(placedWorld); // FIXME is it needed?
     vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::Instance().SetWorldAndClose(placedWorld);
   }

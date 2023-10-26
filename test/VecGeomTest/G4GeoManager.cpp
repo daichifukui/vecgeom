@@ -1,12 +1,10 @@
-#include "VecGeom/management/G4GeoManager.h"
-
-#if defined(VECGEOM_GEANT4)
+#include "G4GeoManager.h"
 
 #include "G4GDMLParser.hh"
 #include "G4GeometryManager.hh"
 #include "G4VPhysicalVolume.hh"
 
-#if defined(VECGEOM_ROOT)
+#ifdef VECGEOM_ROOT
 // from VGM
 #include "Geant4GM/volumes/Factory.h"
 #include "RootGM/volumes/Factory.h"
@@ -73,5 +71,3 @@ void G4GeoManager::LoadG4Geometry(G4VPhysicalVolume *world)
 }
 }
 } // end namespaces
-
-#endif

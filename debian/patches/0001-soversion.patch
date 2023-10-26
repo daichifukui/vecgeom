@@ -4,8 +4,8 @@ Forwarded: https://gitlab.cern.ch/VecGeom/VecGeom/-/merge_requests/889
 
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -632,6 +632,14 @@
-   ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h
+@@ -594,6 +594,14 @@
+   ${PROJECT_BINARY_DIR}/VecGeom/base/Version.h
    ${VECGEOM_COMMON_SRCS}
    ${VECGEOM_CPPONLY_SRCS})
 +
@@ -21,8 +21,8 @@ Forwarded: https://gitlab.cern.ch/VecGeom/VecGeom/-/merge_requests/889
  # Add compile options that vecgeom clients must compile their code using Vecgeom
 --- a/persistency/gdml/source/CMakeLists.txt
 +++ b/persistency/gdml/source/CMakeLists.txt
-@@ -21,6 +21,13 @@
-   src/ReflFactory.cpp
+@@ -20,6 +20,13 @@
+   src/Middleware.cpp
  )
  
 +if(BUILD_SHARED_LIBS)

@@ -3,9 +3,6 @@
 
 #include "VecGeom/volumes/PlacedGenericPolycone.h"
 #include "VecGeom/volumes/SpecializedGenericPolycone.h"
-#ifdef VECGEOM_ROOT
-
-#endif
 #ifdef VECGEOM_GEANT4
 #include "G4GenericPolycone.hh"
 #endif
@@ -32,13 +29,6 @@ VPlacedVolume const *PlacedGenericPolycone::ConvertToUnspecialized() const
 {
   return new SimpleGenericPolycone(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
-
-#ifdef VECGEOM_ROOT
-TGeoShape const *PlacedGenericPolycone::ConvertToRoot() const
-{
-  return nullptr; // There is no corresponding TGeo shape
-}
-#endif
 
 #ifdef VECGEOM_GEANT4
 G4VSolid const *PlacedGenericPolycone::ConvertToGeant4() const

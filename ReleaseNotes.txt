@@ -1,3 +1,157 @@
+Version 1.2.5            2nd Aug 2023
+======================================
+Overview:
+- Fix for Jenkins builds
+- Fix for Extent of Booleans
+
+Build:
+- jenkins: explicitly target the PLATFORM instead of relying on links
+
+Shapes:
+- Fix for a major bug introduced by the commit 7894c5ee that changed the
+semantic of VPlacedVolume::Extent to compute the extent of the displaced
+volume rather than delegate to the unplaced extent calculation. The
+implementations of UnplacedBooleanVolume<op>::Extent were converting the
+extents of the Boolean components to the UnplacedBooleanVolume frame,
+so after the change this conversion was done twice.
+
+Version 1.2.4            17th Jul 2023
+======================================
+Overview:
+- Added cmake git version support.
+- Fix in VGDML module.
+
+Configuration:
+- Added cmake git version support.
+
+Persistency:
+- Fix for the rotation used in VGDML for Boolean components.
+  The rotation matrices have different layouts in VecGeom compared to Geant4,
+  row versus column major, so the constructor based on rotation elements need
+  to use transposed elements.
+
+Version 1.2.3            15th Jun 2023
+======================================
+Overview:
+- In PlaneShell, removed broken optimization for Trapezoid.
+- Fixes in Polyhedra to provides correct navigation for dphi larger than pi.
+- Fixed errors in geometry synchronization for GPU.
+
+Configuration:
+- Fix for name clash when including X11/X.h.
+
+Navigation:
+- ApproachSolid must return zero if called from inside the bounding box.
+
+Shapes:
+- PlaneShell: removed broken optimization for Trapezoid:
+  * PlaneShell's SafetyToIn and SafetyToOut contained what looks like an
+    optimization for the case N == 4. However, the condition / branches
+    were swapped so that the code would use the general loop for N == 4
+    and assume exactly four planes for N != 4. This wasn't a problem in
+    practice because VecGeom only ever uses PlaneShell with N == 4, for
+    the Trapezoid.
+  * Performance measurements show that the re-ordering of Max operations
+    yields a very minor improvement of at most 1.5% - 2%. As it wasn't
+    active up to now, just remove the code path. As such, no performance
+    difference expected nor measured.
+- Polyhedra now provides correct navigation for dphi larger than pi.
+  * Contains() takes into account the fact that the phi planes responses
+    must be OR-ed.
+  * Inside() correctly finds the inside surface and outside regions and
+    uses consistently kTolerance instead of a mix with kHalfTolerance.
+  * DistanceToIn/Out() correctly deals with early returns that were
+    inappropriate in the larger than pi cases.
+- Planes and quadrilaterals support the non-convex case to support phi
+  planes at angle larger than pi:    
+  * The logic for Contains and Inside must change from AND to OR if the
+    planes are delimiting a non-convex body.
+- Improved and simplified Print() format for several shapes:
+  * Implemented SExTru Print() and warn for unexpected SExtru parameters
+    from GMDL.
+
+GPU:
+- Fix errors in geometry synchronization for GPU:
+  * Only used 'placed' volumes in BVH.
+  * Copy missing components to GPU.
+  * Use ID comparison rather than pointer comparison to determine size.
+  * Moved ReflFactory from vgdml to vecgeom module.
+  * Fixed missing copy of constituent volumes to GPU.
+  * Eliminated redundant 'find'.
+  * Use cout instead of printf().
+  * Fix out-of-range errors in volume lookups.
+
+Benchmarks & Tests:
+- Added six polyhedron topologies in both the benchmarher and shape tester:
+  * 0-NoInnerRadii, 1-WithInnerRadii, 2-WithPhiSectionConvex,
+    3-WithPhiSectionNonConvex, 4-ManySegments and 5-SameZsection.
+- Adjusted TestPolyhedra to deal with changed surface tolerance from
+  kHalfTolerance to kTolerance.
+
+Version 1.2.2            10th Mar 2023
+======================================
+Overview:
+- Rationalised use of VECGEOM_{GEANT4,ROOT} in library code.
+  Minimised use of ROOT/Geant4 in main VecGeom library.
+- Improvements and extensions to the VGDML parser.
+- BVHNavigator now allows relocation using VNavigator interface.
+
+Configuration:
+- Rationalised use of VECGEOM_{GEANT4,ROOT} in library code.
+- Minimised use of ROOT/Geant4 in main VecGeom library:
+  * Create VecGeomTest library for all shared testing code.
+  * VGM is only needed by G4GeoManager as private dependency.
+  * Make GDML tests a subdirectory of main tests.
+  * Cleaner organization, find all tests under one tree.
+  * Isolate ConvertTo{Geant4,Root} functions as far as possible.
+  * Moved G4GeoManager out of VecGeom interface, as the class is only used
+    for global benchmarks and should not be part of the main VecGeom interface.
+  * Removed unused ResultComparator includes.
+  * Made Transformation3D::ConvertToTGeoMatrix() a static method and updated
+    client code to use it.
+  * Fully remove ROOT dependence in NavState{Index,Path}; migrated remaining
+  * ROOT conversion function to free function only used in testing code.
+  * Removed NavState{Index,Path}::GetCurrentNode().
+  * NavState{Index,Path} ROOT conversion/access can be static
+    Removed copy assignment from TGeoBranchArray as this is not used.
+    Made conversion/access ROOT functions static, as they can be
+    implemented using public methods.
+    Updated tests to use static member functions.
+  * Remove ROOT dependence of FlatVoxelHashMap.
+  * Minimize ROOT use in FlatVoxelManager.
+    Removed private functions that are never called anywhere. Migrated
+    remaining static functions to free functions in anonymous namespace
+    to hide as much as possible.
+  * Make all Volume use of VECGEOM_{ROOT,GEANT4} consistently.
+  * Removed ROOT usage which is no longer relevant.
+    Code never uses ROOT, so remove VECGEOM_ROOT.
+  * Removed unused, obsolete header.
+- Include config header to pick up VECGEOM_GEANT4; the symbol is no longer
+  transmitted by compiler flag.
+- No longer use VECGEOM_TEST_BENCHMARK in VecGeom library code.
+- Use optional VMC from official upstream repository.
+
+Navigation:
+- BVHNavigator now allows relocation using VNavigator interface.
+  Implemented VNavigator::Relocate() interface and related auxiliary helper
+  methods; working on both host/device.
+
+Persistency:
+- Improvements to VGDML parser:
+  * Make Trap theta,phi recalculation transient, moving from construction
+    to accessor. Fixed sign conventions for Trap angles as in Geant4.
+  * Fixed EllipticalCone shape parsing.
+  * Fixed memory leak.
+  * Fixed construction arguments for full compatibility with Geant4
+    in conversion.
+  * Use names from GDML files when creating the volumes.
+  * Improved handling of no-rotation identity matrix.
+    In addition to being much faster, this also fixes the previous
+    no-rotation identity matrix, obtained by actual rotations of zero angles.
+  * Fixed unit treatment for some shape parameters from GDML parsing.
+  * Added meaningful parameter printouts for Tet and Boolean shapes.
+- Added VGDML support for GenericPolycone shape.
+
 Version 1.2.1            29th Nov 2022
 ======================================
 Overview:

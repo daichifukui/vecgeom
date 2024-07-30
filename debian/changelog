@@ -1,3 +1,10 @@
+vecgeom (1.2.8+dfsg-1) unstable; urgency=medium
+
+  * New upstream version 1.2.8+dfsg
+  * Disable embree support, broken upstream (Closes: #1063044)
+
+ -- Stephan Lachnit <stephanlachnit@debian.org>  Tue, 30 Jul 2024 18:38:33 +0200
+
 vecgeom (1.2.5+dfsg-1) unstable; urgency=medium
 
   * New upstream version 1.2.5+dfsg

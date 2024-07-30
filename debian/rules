@@ -18,13 +18,6 @@ else
 	VECGEOM_VECTOR=empty
 endif
 
-# Use Embree only on any-amd64
-ifneq (,$(filter $(DEB_TARGET_ARCH),amd64))
-	VECGEOM_EMBREE=ON
-else
-	VECGEOM_EMBREE=OFF
-endif
-
 %:
 	dh $@
 
@@ -34,6 +27,5 @@ override_dh_auto_configure:
 		-DBUILD_SHARED_LIBS=ON \
 		-DBUILD_TESTING=OFF \
 		-DVECGEOM_GDML=ON \
-		-DVECGEOM_EMBREE=$(VECGEOM_EMBREE) \
 		-DVECGEOM_VECTOR=$(VECGEOM_VECTOR) \
 		-DVECGEOM_BACKEND=$(VECGEOM_BACKEND) $(VC_TARGET_ARCHITECTURE)

@@ -4,7 +4,7 @@ Forwarded: https://gitlab.cern.ch/VecGeom/VecGeom/-/merge_requests/889
 
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -594,6 +594,14 @@
+@@ -601,6 +601,14 @@
    ${PROJECT_BINARY_DIR}/VecGeom/base/Version.h
    ${VECGEOM_COMMON_SRCS}
    ${VECGEOM_CPPONLY_SRCS})

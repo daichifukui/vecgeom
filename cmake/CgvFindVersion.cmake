@@ -90,8 +90,8 @@ function(_cgv_try_archive_md)
   # Get a possible Git version generated using git-archive (see the
   # .gitattributes file)
   set(_ARCHIVE_DESCR "%")
-  set(_ARCHIVE_TAG "tag: v1.2.5, tag: v01.02.05, refs/keep-around/402acf1d09bd7eac15f198e0f3d7db2b30069344")
-  set(_ARCHIVE_HASH "402acf1d0")
+  set(_ARCHIVE_TAG "tag: v1.2.8, tag: v01.02.08, refs/keep-around/eaa4a3efb735535dd290d7a1caa157043aae282f, v1-patches")
+  set(_ARCHIVE_HASH "eaa4a3efb")
   if(_ARCHIVE_HASH MATCHES "Format:%h")
     # Not a git archive
     return()

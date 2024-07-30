@@ -1,19 +1,40 @@
+Version 1.2.7            19th Dec 2023
+======================================
+Shapes:
+- Reverted change in UnplacedTrap for theta() and phi() methods introduced
+  in release 1.2.2, causing failures in Geant4 co-planarity checks.
+
+Version 1.2.6            6th Nov 2023
+======================================
+Overview:
+- Fix in SimpleExtruded shape implementation of DistanceToOut().
+- Fixes in configuration setup.
+
+Configuration:
+- Add full vecgeom version string to exported configuration; this gives
+  provenance to installed versions of VecGeom that *aren't* point releases.
+- Export CMake cache variables with VecGeomConfig.
+- Changed static assert to runtime test failure.
+
+Shapes:
+- Fix for DistanceToOut() in simple extruded implementation.
+
 Version 1.2.5            2nd Aug 2023
 ======================================
 Overview:
-- Fix for Jenkins builds
-- Fix for Extent of Booleans
+- Fix for Jenkins builds.
+- Fix for Extent of Booleans.
 
 Build:
-- jenkins: explicitly target the PLATFORM instead of relying on links
+- Jenkins: explicitly target the PLATFORM instead of relying on links
 
 Shapes:
 - Fix for a major bug introduced by the commit 7894c5ee that changed the
-semantic of VPlacedVolume::Extent to compute the extent of the displaced
-volume rather than delegate to the unplaced extent calculation. The
-implementations of UnplacedBooleanVolume<op>::Extent were converting the
-extents of the Boolean components to the UnplacedBooleanVolume frame,
-so after the change this conversion was done twice.
+  semantic of VPlacedVolume::Extent to compute the extent of the displaced
+  volume rather than delegate to the unplaced extent calculation. The
+  implementations of UnplacedBooleanVolume<op>::Extent were converting the
+  extents of the Boolean components to the UnplacedBooleanVolume frame,
+  so after the change this conversion was done twice.
 
 Version 1.2.4            17th Jul 2023
 ======================================
@@ -136,10 +157,12 @@ Navigation:
   Implemented VNavigator::Relocate() interface and related auxiliary helper
   methods; working on both host/device.
 
+Shapes:
+- Make Trap theta,phi recalculation transient, moving from construction
+  to accessor. Fixed sign conventions for Trap angles as in Geant4.
+
 Persistency:
 - Improvements to VGDML parser:
-  * Make Trap theta,phi recalculation transient, moving from construction
-    to accessor. Fixed sign conventions for Trap angles as in Geant4.
   * Fixed EllipticalCone shape parsing.
   * Fixed memory leak.
   * Fixed construction arguments for full compatibility with Geant4

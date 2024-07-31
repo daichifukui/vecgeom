@@ -26,7 +26,6 @@ Depends:
  veccore-dev,
  vc-dev [any-amd64 any-arm any-arm64 any-i386],
  libxerces-c-dev,
- libembree-dev [any-amd64],
 Description: geometry library for particle-detector simulation - development files
  VecGeom is a vectorized geometry modeller library with hit-detection features
  as needed by particle detector simulation at the LHC and beyond.
@@ -42,7 +41,6 @@ Depends:
  libvecgeom1.2 (= ${binary:Version}),
  veccore-dev,
  vc-dev [any-amd64 any-arm any-arm64 any-i386],
- libembree-dev [any-amd64],
 Suggests:
  vecgeom-dev (= ${binary:Version}),
 Breaks: vecgeom-dev (<< 1.1.19+dfsg-1)

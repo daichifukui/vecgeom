@@ -1,3 +1,11 @@
+vecgeom (1.2.8+dfsg-3) UNRELEASED; urgency=medium
+
+  * Add patch to stop force-inlining the recursive PlacedAssembly
+    DistanceToIn() and SafetyToIn() methods, fixing FTBFS with GCC 15
+    (Closes: #1125081)
+
+ -- Claude <noreply@anthropic.com>  Thu, 03 Dec 2026 13:30:00 +0900
+
 vecgeom (1.2.8+dfsg-2) unstable; urgency=medium
 
   * Remove embree depends which was forgotten in 1.2.8+dfsg-1

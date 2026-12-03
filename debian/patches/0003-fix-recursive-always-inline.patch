@@ -1,0 +1,40 @@
+Description: Do not force-inline recursive PlacedAssembly methods
+ PlacedAssembly::DistanceToIn() and PlacedAssembly::SafetyToIn() are marked
+ VECGEOM_FORCE_INLINE, which expands to __attribute__((always_inline)) with
+ GCC. Both are indirectly recursive: they call
+ UnplacedAssembly::DistanceToIn()/SafetyToIn(), which go through
+ NewSimpleNavigator::CheckDaughterIntersections() and
+ SimpleSafetyEstimator::ComputeSafetyToDaughtersForLocalPoint(), which in turn
+ call the virtual DistanceToIn()/SafetyToIn() of the daughter volumes.
+ .
+ Since GCC 15, speculative devirtualization makes those daughter calls
+ resolve to the PlacedAssembly overrides, and the always_inline attribute
+ then turns into a hard error ("recursive inlining" or "--param
+ inline-unit-growth limit reached") while compiling source/LogicalVolume.cpp.
+ .
+ Drop the forced inlining from these two methods. They stay implicitly
+ inline (defined in the class body) and are normally reached through a
+ virtual call anyway, so this has no meaningful performance impact.
+Origin: vendor
+Bug-Debian: https://bugs.debian.org/1125081
+Forwarded: no
+Last-Update: 2026-12-03
+---
+--- a/VecGeom/volumes/PlacedAssembly.h
++++ b/VecGeom/volumes/PlacedAssembly.h
+@@ -105,7 +105,6 @@ public:
+   }
+ 
+   VECCORE_ATT_HOST_DEVICE
+-  VECGEOM_FORCE_INLINE
+   virtual Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
+                                  const Precision step_max = kInfLength) const override
+   {
+@@ -168,7 +167,6 @@ public:
+   }
+ 
+   VECCORE_ATT_HOST_DEVICE
+-  VECGEOM_FORCE_INLINE
+   virtual Precision SafetyToIn(Vector3D<Precision> const &position) const override
+   {
+     return static_cast<UnplacedAssembly const *>(GetUnplacedVolume())

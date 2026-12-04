@@ -1,0 +1,3 @@
+# False positive: the "AfE" bytes are x86 machine code in .text (a "je"
+# followed by a REX-prefixed SSE "comisd"), not a string.
+spelling-error-in-binary AfE Safe [usr/lib/*/libvecgeom.so.*]

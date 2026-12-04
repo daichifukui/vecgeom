@@ -1,28 +1,43 @@
-Description: Do not force-inline recursive PlacedAssembly methods
+Subject: Fix some compilation errors/warnings on gcc15
+ Fixed inlining errors in assemblies, which generate recursive inlining.
+ .
  PlacedAssembly::DistanceToIn() and PlacedAssembly::SafetyToIn() are marked
- VECGEOM_FORCE_INLINE, which expands to __attribute__((always_inline)) with
- GCC. Both are indirectly recursive: they call
- UnplacedAssembly::DistanceToIn()/SafetyToIn(), which go through
- NewSimpleNavigator::CheckDaughterIntersections() and
- SimpleSafetyEstimator::ComputeSafetyToDaughtersForLocalPoint(), which in turn
- call the virtual DistanceToIn()/SafetyToIn() of the daughter volumes.
+ VECGEOM_FORCE_INLINE (always_inline with GCC) but are indirectly recursive
+ through NewSimpleNavigator and SimpleSafetyEstimator. With GCC 15, building
+ source/LogicalVolume.cpp fails with "inlining failed in call to
+ 'always_inline' ...: recursive inlining".
  .
- Since GCC 15, speculative devirtualization makes those daughter calls
- resolve to the PlacedAssembly overrides, and the always_inline attribute
- then turns into a hard error ("recursive inlining" or "--param
- inline-unit-growth limit reached") while compiling source/LogicalVolume.cpp.
- .
- Drop the forced inlining from these two methods. They stay implicitly
- inline (defined in the class body) and are normally reached through a
- virtual call anyway, so this has no meaningful performance impact.
-Origin: vendor
+ Backport of the PlacedAssembly.h part of the upstream commit only: the
+ NavStateIndex.h and ParallelepipedImplementation.h hunks fix unused-variable
+ warnings in code that does not exist in, or is still used by, this version.
+Author: Andrei Gheata <andrei.gheata@cern.ch>
+Origin: backport, https://gitlab.cern.ch/VecGeom/VecGeom/-/commit/48cd74c4b24b28116dfba8ca53135efb72caa8ec
+Applied-Upstream: 2.0.0, commit:48cd74c4b24b28116dfba8ca53135efb72caa8ec
 Bug-Debian: https://bugs.debian.org/1125081
-Forwarded: no
-Last-Update: 2026-12-03
+Last-Update: 2026-12-04
+
 ---
+ VecGeom/volumes/PlacedAssembly.h | 6 ------
+ 1 file changed, 6 deletions(-)
+
 --- a/VecGeom/volumes/PlacedAssembly.h
 +++ b/VecGeom/volumes/PlacedAssembly.h
-@@ -105,7 +105,6 @@ public:
+@@ -83,14 +83,12 @@ public:
+   }
+ 
+   VECCORE_ATT_HOST_DEVICE
+-  VECGEOM_FORCE_INLINE
+   virtual bool UnplacedContains(Vector3D<Precision> const &point) const override
+   {
+     return static_cast<UnplacedAssembly const *>(GetUnplacedVolume())->UnplacedAssembly::Contains(point);
+   }
+ 
+   VECCORE_ATT_HOST_DEVICE
+-  VECGEOM_FORCE_INLINE
+   virtual EnumInside Inside(Vector3D<Precision> const & /*point*/) const override
+   {
+ #ifndef VECCORE_CUDA
+@@ -105,7 +103,6 @@ public:
    }
  
    VECCORE_ATT_HOST_DEVICE
@@ -30,7 +45,23 @@ Last-Update: 2026-12-03
    virtual Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                   const Precision step_max = kInfLength) const override
    {
-@@ -168,7 +167,6 @@ public:
+@@ -121,7 +118,6 @@ public:
+   }
+ 
+   VECCORE_ATT_HOST_DEVICE
+-  VECGEOM_FORCE_INLINE
+   virtual Precision DistanceToOut(Vector3D<Precision> const & /*position*/, Vector3D<Precision> const & /*direction*/,
+                                   Precision const /*stepMax*/) const override
+   {
+@@ -156,7 +152,6 @@ public:
+   }
+ 
+   VECCORE_ATT_HOST_DEVICE
+-  VECGEOM_FORCE_INLINE
+   virtual Precision SafetyToOut(Vector3D<Precision> const &position) const override
+   {
+     return GetUnplacedVolume()->SafetyToOut(position);
+@@ -168,7 +163,6 @@ public:
    }
  
    VECCORE_ATT_HOST_DEVICE

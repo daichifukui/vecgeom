@@ -1,8 +1,7 @@
 vecgeom (1.2.8+dfsg-3) UNRELEASED; urgency=medium
 
-  * Add patch to stop force-inlining the recursive PlacedAssembly
-    DistanceToIn() and SafetyToIn() methods, fixing FTBFS with GCC 15
-    (Closes: #1125081)
+  * Backport upstream patch to stop force-inlining PlacedAssembly methods,
+    fixing FTBFS with GCC 15 due to recursive inlining (Closes: #1125081)
 
  -- Claude <noreply@anthropic.com>  Thu, 03 Dec 2026 13:30:00 +0900
 

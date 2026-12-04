@@ -29,9 +29,3 @@ override_dh_auto_configure:
 		-DVECGEOM_GDML=ON \
 		-DVECGEOM_VECTOR=$(VECGEOM_VECTOR) \
 		-DVECGEOM_BACKEND=$(VECGEOM_BACKEND) $(VC_TARGET_ARCHITECTURE)
-
-execute_after_dh_install:
-	# Documentation of the logger, do not ship it under /usr/include
-	mkdir -p debian/libvecgeom-dev/usr/share/doc/libvecgeom-dev
-	mv debian/libvecgeom-dev/usr/include/VecGeom/management/README.md \
-		debian/libvecgeom-dev/usr/share/doc/libvecgeom-dev/README.management.md

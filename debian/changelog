@@ -6,7 +6,8 @@ vecgeom (1.2.8+dfsg-3) UNRELEASED; urgency=medium
   * Bump Standards-Version to 4.7.4, no changes needed
   * Remove redundant Priority and Rules-Requires-Root fields
   * Update debian/watch to version 5
-  * Install the logger README of libvecgeom-dev to /usr/share/doc
+  * Override package-contains-documentation-outside-usr-share-doc for
+    directory READMEs shipped alongside the headers
   * Override false-positive spelling-error-in-binary on machine code
 
  -- Claude <noreply@anthropic.com>  Thu, 03 Dec 2026 13:30:00 +0900

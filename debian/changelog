@@ -1,17 +1,22 @@
 vecgeom (1.2.8+dfsg-3) UNRELEASED; urgency=medium
 
+  * Team upload.
   * Backport upstream patch to stop force-inlining PlacedAssembly methods,
-    fixing FTBFS with GCC 15 due to recursive inlining (Closes: #1125081)
+    fixing FTBFS with GCC 15 due to recursive inlining (Closes: #1125081):
+    DistanceToIn() and SafetyToIn() call themselves indirectly through the
+    navigator and safety estimator, so they cannot be always_inline
   * Bump debhelper compat level to 14 and drop the explicit
     ${misc:Depends} and ${shlibs:Depends}, which are now applied automatically
-  * Bump Standards-Version to 4.7.4, no changes needed
+  * Bump Standards-Version to 4.7.4
   * Remove redundant Priority and Rules-Requires-Root fields
   * Update debian/watch to version 5
   * Override package-contains-documentation-outside-usr-share-doc for
-    directory READMEs shipped alongside the headers
-  * Override false-positive spelling-error-in-binary on machine code
+    directory READMEs shipped alongside the headers, as upstream installs
+    them there to document the headers in the same directory
+  * Override false-positive spelling-error-in-binary on machine code: the
+    reported "AfE" is x86 instruction bytes "A(fE" in .text, not a string
 
- -- Claude <noreply@anthropic.com>  Thu, 03 Dec 2026 13:30:00 +0900
+ -- Fukui Daichi <a.dog.will.talk@akane.waseda.jp>  Sat, 12 Dec 2026 23:16:04 +0900
 
 vecgeom (1.2.8+dfsg-2) unstable; urgency=medium
 

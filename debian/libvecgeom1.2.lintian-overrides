@@ -1,3 +1,4 @@
-# False positive: the "AfE" bytes are x86 machine code in .text (a "je"
-# followed by a REX-prefixed SSE "comisd"), not a string.
+# False positive: Lintian drops the "(" from the bytes "A(fE" in .text,
+# which are x86 machine code (a load from [reg+0x28] followed by the
+# prefixes of an SSE2 instruction), not a string.
 spelling-error-in-binary AfE Safe [usr/lib/*/libvecgeom.so.*]

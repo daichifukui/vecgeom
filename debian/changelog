@@ -5,6 +5,8 @@ vecgeom (1.2.8+dfsg-3) UNRELEASED; urgency=medium
     fixing FTBFS with GCC 15 due to recursive inlining (Closes: #1125081):
     DistanceToIn() and SafetyToIn() call themselves indirectly through the
     navigator and safety estimator, so they cannot be always_inline
+    - Backported rather than upgrading to VecGeom 2.x, which breaks API and
+      ABI and needs a newer veccore; drop the patch with that upgrade
   * Bump debhelper compat level to 14 and drop the explicit
     ${misc:Depends} and ${shlibs:Depends}, which are now applied automatically
   * Bump Standards-Version to 4.7.4
